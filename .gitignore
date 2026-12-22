@@ -1,0 +1,7 @@
+# Rust
+/engine/target/
+/app/rust/target/
+# Flutter
+/app/.dart_tool/
+/app/build/
+.DS_Store

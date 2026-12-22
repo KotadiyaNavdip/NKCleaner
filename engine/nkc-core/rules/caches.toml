@@ -1,0 +1,211 @@
+# Global developer cache rules.
+#
+# Path tokens: `~` = home directory. `{cache}` = per-user cache dir
+# (macOS ~/Library/Caches, Linux ~/.cache, Windows %LOCALAPPDATA%).
+# `{local}` = per-user local data dir (Windows %LOCALAPPDATA%, macOS
+# ~/Library/Application Support, Linux ~/.local/share).
+#
+# `os` limits a rule to macos / linux / windows (omit for all).
+# `command` (optional) is run instead of moving the path to the Trash, for
+# tools that manage their own state. The size shown is then an upper bound.
+
+[[cache]]
+id = "xcode.derived_data"
+name = "Xcode DerivedData"
+os = ["macos"]
+paths = ["~/Library/Developer/Xcode/DerivedData"]
+risk = "safe"
+regen = "Rebuilt by Xcode on next build"
+
+[[cache]]
+id = "xcode.archives"
+name = "Xcode Archives"
+os = ["macos"]
+paths = ["~/Library/Developer/Xcode/Archives"]
+risk = "review"
+regen = "Not regenerable: archived builds (needed for crash symbolication)"
+
+[[cache]]
+id = "xcode.device_support"
+name = "Device support files"
+os = ["macos"]
+paths = [
+  "~/Library/Developer/Xcode/iOS DeviceSupport",
+  "~/Library/Developer/Xcode/watchOS DeviceSupport",
+  "~/Library/Developer/Xcode/tvOS DeviceSupport",
+]
+risk = "caution"
+regen = "Re-copied from the device on next connect"
+
+[[cache]]
+id = "xcode.simulator_caches"
+name = "Simulator caches"
+os = ["macos"]
+paths = ["~/Library/Developer/CoreSimulator/Caches"]
+risk = "safe"
+regen = "Recreated by Simulator"
+
+[[cache]]
+id = "xcode.unavailable_simulators"
+name = "Unavailable simulators"
+os = ["macos"]
+paths = ["~/Library/Developer/CoreSimulator/Devices"]
+risk = "review"
+regen = "Only simulators for runtimes no longer installed are removed"
+command = ["xcrun", "simctl", "delete", "unavailable"]
+
+[[cache]]
+id = "xcode.cache"
+name = "Xcode app cache"
+os = ["macos"]
+paths = ["{cache}/com.apple.dt.Xcode"]
+risk = "safe"
+regen = "Recreated by Xcode"
+
+[[cache]]
+id = "gradle.caches"
+name = "Gradle caches"
+paths = ["~/.gradle/caches"]
+risk = "caution"
+regen = "Dependencies re-downloaded on next build"
+
+[[cache]]
+id = "gradle.wrapper"
+name = "Gradle wrapper distributions"
+paths = ["~/.gradle/wrapper/dists"]
+risk = "caution"
+regen = "Re-downloaded by ./gradlew"
+
+[[cache]]
+id = "gradle.daemon"
+name = "Gradle daemon logs"
+paths = ["~/.gradle/daemon"]
+risk = "safe"
+regen = "Recreated by Gradle"
+
+[[cache]]
+id = "pub.cache"
+name = "Dart / Flutter pub cache"
+os = ["macos", "linux"]
+paths = ["~/.pub-cache/hosted", "~/.pub-cache/git"]
+risk = "caution"
+regen = "flutter pub get (re-downloads packages)"
+
+[[cache]]
+id = "pub.cache.windows"
+name = "Dart / Flutter pub cache"
+os = ["windows"]
+paths = ["{local}/Pub/Cache/hosted", "{local}/Pub/Cache/git"]
+risk = "caution"
+regen = "flutter pub get (re-downloads packages)"
+
+[[cache]]
+id = "npm.cache"
+name = "npm cache"
+os = ["macos", "linux"]
+paths = ["~/.npm/_cacache"]
+risk = "caution"
+regen = "Re-downloaded on next npm install"
+
+[[cache]]
+id = "npm.cache.windows"
+name = "npm cache"
+os = ["windows"]
+paths = ["{local}/npm-cache/_cacache"]
+risk = "caution"
+regen = "Re-downloaded on next npm install"
+
+[[cache]]
+id = "yarn.cache"
+name = "Yarn cache"
+paths = ["{cache}/Yarn", "{cache}/yarn"]
+risk = "caution"
+regen = "Re-downloaded on next yarn install"
+
+[[cache]]
+id = "pnpm.store"
+name = "pnpm store"
+os = ["macos"]
+paths = ["~/Library/pnpm/store"]
+risk = "caution"
+regen = "Re-downloaded on next pnpm install"
+
+[[cache]]
+id = "pnpm.store.linux"
+name = "pnpm store"
+os = ["linux"]
+paths = ["~/.local/share/pnpm/store"]
+risk = "caution"
+regen = "Re-downloaded on next pnpm install"
+
+[[cache]]
+id = "cargo.registry"
+name = "Cargo registry cache"
+paths = ["~/.cargo/registry/cache", "~/.cargo/registry/src"]
+risk = "caution"
+regen = "Re-downloaded on next cargo build"
+
+[[cache]]
+id = "cargo.git"
+name = "Cargo git checkouts"
+paths = ["~/.cargo/git/checkouts"]
+risk = "caution"
+regen = "Re-fetched on next cargo build"
+
+[[cache]]
+id = "cocoapods.cache"
+name = "CocoaPods cache"
+os = ["macos"]
+paths = ["{cache}/CocoaPods"]
+risk = "caution"
+regen = "Re-downloaded on next pod install"
+
+[[cache]]
+id = "homebrew.cache"
+name = "Homebrew downloads"
+os = ["macos", "linux"]
+paths = ["{cache}/Homebrew"]
+risk = "safe"
+regen = "Re-downloaded only if a formula is reinstalled"
+
+[[cache]]
+id = "jetbrains.cache"
+name = "JetBrains IDE caches"
+paths = ["{cache}/JetBrains", "{cache}/Google/AndroidStudio*"]
+risk = "caution"
+regen = "IDE re-indexes projects on next open"
+
+[[cache]]
+id = "go.build"
+name = "Go build cache"
+paths = ["{cache}/go-build"]
+risk = "safe"
+regen = "Rebuilt by go build"
+
+[[cache]]
+id = "pip.cache"
+name = "pip cache"
+os = ["macos", "linux"]
+paths = ["{cache}/pip"]
+risk = "safe"
+regen = "Re-downloaded on next pip install"
+
+[[cache]]
+id = "pip.cache.windows"
+name = "pip cache"
+os = ["windows"]
+paths = ["{local}/pip/Cache"]
+risk = "safe"
+regen = "Re-downloaded on next pip install"
+
+[[cache]]
+id = "vscode.cache"
+name = "VS Code caches"
+os = ["macos"]
+paths = [
+  "~/Library/Application Support/Code/Cache",
+  "~/Library/Application Support/Code/CachedData",
+  "~/Library/Application Support/Code/CachedExtensionVSIXs",
+]
+risk = "safe"
+regen = "Recreated by VS Code"

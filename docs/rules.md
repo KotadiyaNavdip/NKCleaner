@@ -1,0 +1,118 @@
+# Writing NKCleaner rules
+
+NKCleaner only cleans what a rule describes. Rules are TOML. The built-in rules
+are in `engine/nkc-core/rules/`. Your own rules go in
+`~/.config/nkcleaner/rules/*.toml`. A rule in your folder with the same `id` as
+a built-in rule replaces it.
+
+## Project artifacts
+
+```toml
+[[project]]
+id = "flutter"                  # unique id, also the ecosystem name
+name = "Flutter / Dart"
+markers = ["pubspec.yaml"]      # any one of these must be in the project folder
+
+  [[project.artifact]]
+  target = "build"              # relative to the project folder; may contain "/"
+  label = "Build output"
+  risk = "safe"                 # safe | caution | review
+  regen = "flutter build / flutter run"
+```
+
+A marker can be:
+
+- an exact name, such as `pubspec.yaml`
+- a suffix, such as `*.xcodeproj`
+- a relative path, such as `ProjectSettings/ProjectVersion.txt`
+
+A `target` must be a plain relative path. Absolute paths and `.` or `..`
+components are rejected when the rules load.
+
+What the risk levels mean:
+
+| risk      | meaning                                       | in the app                |
+|-----------|-----------------------------------------------|---------------------------|
+| `safe`    | rebuilt automatically by the next build       | selected by default       |
+| `caution` | can be rebuilt, but needs a download or install step | listed, not selected |
+| `review`  | listed for information only                   | never selected for you    |
+
+## Global caches
+
+```toml
+[[cache]]
+id = "xcode.derived_data"
+name = "Xcode DerivedData"
+os = ["macos"]                  # omit for all; values: macos, linux, windows
+paths = ["~/Library/Developer/Xcode/DerivedData"]
+risk = "safe"
+regen = "Rebuilt by Xcode on next build"
+# command = ["xcrun", "simctl", "delete", "unavailable"]   # run this instead of trashing
+```
+
+Each path must start with `~/`, `{cache}/` (the per-user cache folder) or
+`{local}/` (the per-user local data folder). The last part of a path can
+contain one `*`, such as `{cache}/Google/AndroidStudio*`.
+
+## AI tools
+
+```toml
+[[tool]]
+id = "claude_code"              # unique id
+name = "Claude Code"
+# os = ["macos"]                # omit for all
+data = ["~/.claude", "{cache}/claude-cli-nodejs"]
+
+[[cache]]
+id = "claude_code.debug"
+tool = "claude_code"            # shows this cache on the AI tools page
+name = "Claude Code debug logs"
+paths = ["~/.claude/debug"]
+risk = "safe"
+regen = "Recreated by Claude Code"
+```
+
+A `[[tool]]` rule lists the folders an AI tool keeps its data in. The scan
+adds up their size to show how much disk the tool uses. These folders are
+never cleaned because of the tool rule. A folder listed inside another listed
+folder is counted once. `data` paths follow the same format as cache paths.
+
+A cache rule with `tool = "<id>"` is a cleanable folder of that tool. It
+appears on the AI tools page instead of the Caches page. The `tool` must name
+an existing `[[tool]]` rule.
+
+Chat history, session transcripts and downloaded models use `risk = "review"`,
+so they are never selected for you.
+
+Built-in AI tool rules are in `engine/nkc-core/rules/ai_tools.toml`. A tool
+that is not installed is not shown. To add another tool, put a `[[tool]]` rule
+and its caches in `~/.config/nkcleaner/rules/`.
+
+## Skips
+
+```toml
+[[skip]]
+contains = "bin/flutter"        # or: name = ".git"   or: suffix = ".app"
+reason = "Flutter SDK checkout"
+```
+
+The project scan never goes into a skipped folder.
+
+## What rules cannot override
+
+Even when a rule matches, the guard in `engine/nkc-core/src/guard.rs` refuses
+to remove these:
+
+- symlinks and mount points
+- the home folder and standard folders such as `~/Documents` and `~/Library`
+- AI tool folders themselves, such as `~/.claude` and `~/.gemini` (folders
+  inside them can be cleaned)
+- system locations
+- iCloud, Mail, Messages, Keychains and app containers
+- anything inside `.git`, `.ssh` or a Photos library
+
+Right before it removes anything, the cleaner checks three things again:
+
+- the rule still produces exactly this path
+- the project's marker file is still there
+- git does not track any file inside the folder

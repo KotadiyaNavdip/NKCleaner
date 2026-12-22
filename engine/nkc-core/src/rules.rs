@@ -1,0 +1,434 @@
+//! Cleanup rules. Rules are data (TOML): built-in packs are embedded in the
+//! binary, and users can add their own files to extend or override them.
+
+use crate::model::Risk;
+use crate::paths::{current_os, BaseDirs};
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+const BUILTIN_PROJECTS: &str = include_str!("../rules/projects.toml");
+const BUILTIN_CACHES: &str = include_str!("../rules/caches.toml");
+const BUILTIN_AI_TOOLS: &str = include_str!("../rules/ai_tools.toml");
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Artifact {
+    /// Path relative to the project root. May contain `/` (e.g. `ios/Pods`).
+    pub target: String,
+    pub label: String,
+    pub risk: Risk,
+    #[serde(default)]
+    pub regen: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProjectRule {
+    pub id: String,
+    pub name: String,
+    /// Any one of these identifies the project: exact name, `*.ext`, or a
+    /// relative path containing `/`.
+    pub markers: Vec<String>,
+    #[serde(default, rename = "artifact")]
+    pub artifacts: Vec<Artifact>,
+}
+
+impl ProjectRule {
+    pub fn artifact_rule_id(&self, a: &Artifact) -> String {
+        format!("{}:{}", self.id, a.target)
+    }
+
+    /// Does `dir` (whose entry names are `names`) contain one of the markers?
+    pub fn matches(&self, dir: &Path, names: &[String]) -> bool {
+        self.markers.iter().any(|m| marker_matches(m, dir, names))
+    }
+}
+
+pub fn marker_matches(marker: &str, dir: &Path, names: &[String]) -> bool {
+    if marker.contains('/') {
+        dir.join(marker).exists()
+    } else if let Some(ext) = marker.strip_prefix('*') {
+        names
+            .iter()
+            .any(|n| n.len() > ext.len() && n.ends_with(ext))
+    } else {
+        names.iter().any(|n| n == marker)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CacheRule {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub os: Vec<String>,
+    pub paths: Vec<String>,
+    pub risk: Risk,
+    #[serde(default)]
+    pub regen: Option<String>,
+    #[serde(default)]
+    pub command: Option<Vec<String>>,
+    /// The `[[tool]]` this cache belongs to, for AI tool caches.
+    #[serde(default)]
+    pub tool: Option<String>,
+}
+
+impl CacheRule {
+    pub fn applies_here(&self) -> bool {
+        self.os.is_empty() || self.os.iter().any(|o| o == current_os())
+    }
+
+    /// Existing directories this rule covers on this machine.
+    pub fn resolve(&self, base: &BaseDirs) -> Vec<PathBuf> {
+        self.paths.iter().flat_map(|t| base.resolve(t)).collect()
+    }
+}
+
+/// An AI tool. Its `data` folders are measured to show how much disk the tool
+/// uses; they are never cleaned because of this rule. Cleanable folders are
+/// `[[cache]]` rules that name the tool.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ToolRule {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub os: Vec<String>,
+    pub data: Vec<String>,
+}
+
+impl ToolRule {
+    pub fn applies_here(&self) -> bool {
+        self.os.is_empty() || self.os.iter().any(|o| o == current_os())
+    }
+
+    /// Existing data folders on this machine, without folders nested inside
+    /// another listed folder (so nothing is counted twice).
+    pub fn resolve(&self, base: &BaseDirs) -> Vec<PathBuf> {
+        let mut all: Vec<PathBuf> = self.data.iter().flat_map(|t| base.resolve(t)).collect();
+        all.sort();
+        all.dedup();
+        let outer = all.clone();
+        all.retain(|p| !outer.iter().any(|o| o != p && p.starts_with(o)));
+        all
+    }
+}
+
+/// A directory the project scan never descends into.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SkipRule {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub suffix: Option<String>,
+    #[serde(default)]
+    pub contains: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RuleSet {
+    #[serde(default, rename = "project")]
+    pub projects: Vec<ProjectRule>,
+    #[serde(default, rename = "cache")]
+    pub caches: Vec<CacheRule>,
+    #[serde(default, rename = "skip")]
+    pub skips: Vec<SkipRule>,
+    #[serde(default, rename = "tool")]
+    pub tools: Vec<ToolRule>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RuleError {
+    #[error("invalid rule file {file}: {source}")]
+    Parse {
+        file: String,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("cannot read rule file {file}: {source}")]
+    Io {
+        file: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("rule {id}: {problem}")]
+    Invalid { id: String, problem: String },
+}
+
+impl RuleSet {
+    /// The rules shipped with NKCleaner.
+    pub fn builtin() -> Self {
+        let mut set =
+            Self::parse(BUILTIN_PROJECTS, "projects.toml").expect("built-in projects.toml");
+        set.merge(Self::parse(BUILTIN_CACHES, "caches.toml").expect("built-in caches.toml"));
+        set.merge(Self::parse(BUILTIN_AI_TOOLS, "ai_tools.toml").expect("built-in ai_tools.toml"));
+        set.validate().expect("built-in rules are valid");
+        set
+    }
+
+    /// Built-in rules plus every `*.toml` in `user_dir` (if it exists).
+    /// A user rule with the same id as a built-in one replaces it.
+    pub fn with_user_rules(user_dir: &Path) -> Result<Self, RuleError> {
+        let mut set = Self::builtin();
+        let Ok(rd) = std::fs::read_dir(user_dir) else {
+            return Ok(set);
+        };
+        let mut files: Vec<PathBuf> = rd
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        files.sort();
+        for f in files {
+            let name = f.display().to_string();
+            let text = std::fs::read_to_string(&f).map_err(|source| RuleError::Io {
+                file: name.clone(),
+                source,
+            })?;
+            set.merge(Self::parse(&text, &name)?);
+        }
+        set.validate()?;
+        Ok(set)
+    }
+
+    pub fn parse(text: &str, file: &str) -> Result<Self, RuleError> {
+        toml::from_str(text).map_err(|source| RuleError::Parse {
+            file: file.to_string(),
+            source,
+        })
+    }
+
+    fn merge(&mut self, other: RuleSet) {
+        for p in other.projects {
+            match self.projects.iter_mut().find(|x| x.id == p.id) {
+                Some(slot) => *slot = p,
+                None => self.projects.push(p),
+            }
+        }
+        for c in other.caches {
+            match self.caches.iter_mut().find(|x| x.id == c.id) {
+                Some(slot) => *slot = c,
+                None => self.caches.push(c),
+            }
+        }
+        for t in other.tools {
+            match self.tools.iter_mut().find(|x| x.id == t.id) {
+                Some(slot) => *slot = t,
+                None => self.tools.push(t),
+            }
+        }
+        self.skips.extend(other.skips);
+    }
+
+    /// Reject rules that could point outside a project or at a whole folder
+    /// like the home directory.
+    pub fn validate(&self) -> Result<(), RuleError> {
+        let bad = |id: &str, problem: &str| RuleError::Invalid {
+            id: id.to_string(),
+            problem: problem.to_string(),
+        };
+        for p in &self.projects {
+            if p.markers.is_empty() {
+                return Err(bad(&p.id, "needs at least one marker"));
+            }
+            for a in &p.artifacts {
+                let t = a.target.trim();
+                if t.is_empty()
+                    || t == "."
+                    || t.starts_with('/')
+                    || t.starts_with('\\')
+                    || t.contains(':')
+                {
+                    return Err(bad(
+                        &p.id,
+                        &format!("target {:?} must be a relative path", a.target),
+                    ));
+                }
+                if t.split(['/', '\\'])
+                    .any(|c| c == ".." || c == "." || c.is_empty())
+                {
+                    return Err(bad(
+                        &p.id,
+                        &format!("target {:?} must not contain . or .. components", a.target),
+                    ));
+                }
+            }
+        }
+        for c in &self.caches {
+            for t in &c.paths {
+                check_template(&c.id, t)?;
+            }
+            if let Some(tool) = &c.tool {
+                if !self.tools.iter().any(|t| &t.id == tool) {
+                    return Err(bad(&c.id, &format!("tool {tool:?} has no [[tool]] rule")));
+                }
+            }
+        }
+        for t in &self.tools {
+            if t.data.is_empty() {
+                return Err(bad(&t.id, "needs at least one data folder"));
+            }
+            for p in &t.data {
+                check_template(&t.id, p)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn project(&self, id: &str) -> Option<&ProjectRule> {
+        self.projects.iter().find(|p| p.id == id)
+    }
+
+    pub fn cache(&self, id: &str) -> Option<&CacheRule> {
+        self.caches.iter().find(|c| c.id == id)
+    }
+
+    pub fn tool(&self, id: &str) -> Option<&ToolRule> {
+        self.tools.iter().find(|t| t.id == id)
+    }
+
+    /// Find the project rule and artifact for an artifact rule id.
+    pub fn artifact(&self, rule_id: &str) -> Option<(&ProjectRule, &Artifact)> {
+        let (pid, target) = rule_id.split_once(':')?;
+        let p = self.project(pid)?;
+        let a = p.artifacts.iter().find(|a| a.target == target)?;
+        Some((p, a))
+    }
+
+    /// Should the scan skip descending into `dir` (named `name`)?
+    pub fn should_skip(&self, dir: &Path, name: &str) -> bool {
+        self.skips.iter().any(|s| {
+            s.name.as_deref().is_some_and(|n| n == name)
+                || s.suffix.as_deref().is_some_and(|x| name.ends_with(x))
+                || s.contains.as_deref().is_some_and(|c| dir.join(c).exists())
+        })
+    }
+}
+
+/// A cache or tool path must sit below `~`, `{cache}` or `{local}`, name a
+/// folder below that base, and use at most one `*`, in its last component.
+fn check_template(id: &str, t: &str) -> Result<(), RuleError> {
+    let bad = |problem: String| RuleError::Invalid {
+        id: id.to_string(),
+        problem,
+    };
+    let anchored = t.starts_with("~/") || t.starts_with("{cache}/") || t.starts_with("{local}/");
+    if !anchored {
+        return Err(bad(format!(
+            "path {t:?} must start with ~/, {{cache}}/ or {{local}}/"
+        )));
+    }
+    let rest = t.split_once('/').map(|x| x.1).unwrap_or("");
+    if rest.split('/').any(|s| s == ".." || s == ".") || rest.trim_matches('/').is_empty() {
+        return Err(bad(format!("path {t:?} must name a folder below its base")));
+    }
+    if rest.matches('*').count() > 1 || rest.rsplit('/').skip(1).any(|s| s.contains('*')) {
+        return Err(bad(format!(
+            "path {t:?}: only one * in the last component is allowed"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_rules_parse_and_validate() {
+        let r = RuleSet::builtin();
+        assert!(r.project("flutter").is_some());
+        assert!(r.cache("xcode.derived_data").is_some());
+        assert!(r.artifact("flutter:build").is_some());
+        assert!(r.artifact("flutter:ios/Pods").is_some());
+    }
+
+    #[test]
+    fn rejects_escaping_targets() {
+        for t in ["../x", "/abs", "a/../b", ".", ""] {
+            let toml = format!(
+                "[[project]]\nid='x'\nname='x'\nmarkers=['m']\n[[project.artifact]]\ntarget={t:?}\nlabel='l'\nrisk='safe'\n"
+            );
+            let set = RuleSet::parse(&toml, "t").unwrap();
+            assert!(set.validate().is_err(), "target {t:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn rejects_unanchored_or_root_cache_paths() {
+        for p in ["/Library/Caches", "~", "~/", "~/../x", "{cache}/a/*/b"] {
+            let toml = format!("[[cache]]\nid='c'\nname='c'\npaths=[{p:?}]\nrisk='safe'\n");
+            let set = RuleSet::parse(&toml, "t").unwrap();
+            assert!(set.validate().is_err(), "path {p:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn builtin_ai_tools_parse_and_link() {
+        let r = RuleSet::builtin();
+        for id in [
+            "claude_code",
+            "claude_desktop",
+            "antigravity",
+            "chatgpt",
+            "codex",
+        ] {
+            assert!(r.tool(id).is_some(), "missing tool {id}");
+        }
+        assert_eq!(
+            r.cache("claude_code.sessions").map(|c| c.risk),
+            Some(Risk::Review)
+        );
+        for c in r.caches.iter().filter_map(|c| c.tool.as_ref()) {
+            assert!(r.tool(c).is_some());
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_tool_and_bad_tool_paths() {
+        let unknown = "[[cache]]\nid='c'\nname='c'\ntool='nope'\npaths=['~/x']\nrisk='safe'\n";
+        assert!(RuleSet::parse(unknown, "t").unwrap().validate().is_err());
+        for p in ["/abs", "~", "~/../x", "{local}/a/*/b"] {
+            let toml = format!("[[tool]]\nid='t'\nname='t'\ndata=[{p:?}]\n");
+            let set = RuleSet::parse(&toml, "t").unwrap();
+            assert!(
+                set.validate().is_err(),
+                "data path {p:?} should be rejected"
+            );
+        }
+        let empty = "[[tool]]\nid='t'\nname='t'\ndata=[]\n";
+        assert!(RuleSet::parse(empty, "t").unwrap().validate().is_err());
+    }
+
+    #[test]
+    fn tool_resolve_drops_nested_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = BaseDirs::rooted_at(tmp.path());
+        std::fs::create_dir_all(tmp.path().join(".t/sub")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("Library/Caches/t")).unwrap();
+        let t = ToolRule {
+            id: "t".into(),
+            name: "t".into(),
+            os: vec![],
+            data: vec![
+                "~/.t/sub".into(),
+                "~/.t".into(),
+                "{cache}/t".into(),
+                "~/.none".into(),
+            ],
+        };
+        let got = t.resolve(&base);
+        assert_eq!(got.len(), 2);
+        assert!(got.contains(&tmp.path().join(".t")));
+        assert!(got.contains(&tmp.path().join("Library/Caches/t")));
+    }
+
+    #[test]
+    fn marker_kinds() {
+        let names = vec!["pubspec.yaml".to_string(), "Runner.xcodeproj".to_string()];
+        let d = Path::new("/nonexistent");
+        assert!(marker_matches("pubspec.yaml", d, &names));
+        assert!(marker_matches("*.xcodeproj", d, &names));
+        assert!(!marker_matches("*.csproj", d, &names));
+        assert!(!marker_matches(".xcodeproj", d, &names));
+    }
+}

@@ -1,0 +1,429 @@
+use anyhow::{bail, Context, Result};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::guard::Guard;
+use nkc_core::paths::BaseDirs;
+use nkc_core::rules::RuleSet;
+use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
+use nkc_core::{Candidate, CandidateKind, Risk};
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+
+#[derive(Parser)]
+#[command(
+    name = "nkc",
+    version,
+    about = "NKCleaner: find and clean developer build artifacts and caches"
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Scan and report what can be cleaned. Changes nothing.
+    Scan {
+        #[command(flatten)]
+        scan: ScanArgs,
+        /// Print the full report as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Hide rows smaller than this many megabytes.
+        #[arg(long, default_value_t = 1.0)]
+        min_size_mb: f64,
+    },
+    /// Clean candidates up to a risk level. Dry run unless --yes is given.
+    Clean {
+        #[command(flatten)]
+        scan: ScanArgs,
+        /// Highest risk level to clean.
+        #[arg(long, value_enum, default_value_t = RiskArg::Safe)]
+        max_risk: RiskArg,
+        /// Only these ecosystems / cache groups (e.g. flutter,node,xcode).
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
+        /// Actually remove (otherwise a dry run).
+        #[arg(long)]
+        yes: bool,
+        /// Delete permanently instead of moving to the Trash.
+        #[arg(long)]
+        delete: bool,
+        /// Allow rules that run a tool command (e.g. `xcrun simctl delete unavailable`).
+        #[arg(long)]
+        allow_commands: bool,
+    },
+    /// Show disk volumes and free space.
+    Volumes,
+    /// List the active rules.
+    Rules,
+}
+
+#[derive(Args)]
+struct ScanArgs {
+    /// Folders to search for projects (default: your home folder).
+    roots: Vec<PathBuf>,
+    /// Block projects modified within this many days.
+    #[arg(long, default_value_t = 7)]
+    min_age_days: u64,
+    /// Skip global developer caches.
+    #[arg(long)]
+    no_caches: bool,
+    /// Skip project artifacts.
+    #[arg(long)]
+    no_projects: bool,
+    /// Extra folder to exclude (repeatable).
+    #[arg(long)]
+    exclude: Vec<PathBuf>,
+    /// Directory of extra rule files (*.toml).
+    #[arg(long)]
+    rules_dir: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum RiskArg {
+    Safe,
+    Caution,
+    Review,
+}
+
+impl From<RiskArg> for Risk {
+    fn from(r: RiskArg) -> Self {
+        match r {
+            RiskArg::Safe => Risk::Safe,
+            RiskArg::Caution => Risk::Caution,
+            RiskArg::Review => Risk::Review,
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.cmd {
+        Cmd::Scan {
+            scan,
+            json,
+            min_size_mb,
+        } => {
+            let ctx = Ctx::new(&scan)?;
+            let report = ctx.scan(&scan, !json);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print_report(&report, &ctx.base, (min_size_mb * 1e6) as u64);
+            }
+        }
+        Cmd::Clean {
+            scan,
+            max_risk,
+            only,
+            yes,
+            delete,
+            allow_commands,
+        } => {
+            let ctx = Ctx::new(&scan)?;
+            let report = ctx.scan(&scan, true);
+            let max: Risk = max_risk.into();
+            let selected: Vec<Candidate> = report
+                .candidates
+                .into_iter()
+                .filter(|c| c.is_cleanable() && c.risk <= max)
+                .filter(|c| only.is_empty() || only.iter().any(|o| o == &c.ecosystem))
+                .collect();
+            if selected.is_empty() {
+                println!("Nothing to clean.");
+                return Ok(());
+            }
+            let mode = match (yes, delete) {
+                (false, _) => CleanMode::DryRun,
+                (true, false) => CleanMode::Trash,
+                (true, true) => CleanMode::Delete,
+            };
+            let guard = Guard::new(&ctx.base.home);
+            let cleaner = Cleaner {
+                rules: &ctx.rules,
+                base: &ctx.base,
+                guard: &guard,
+            };
+            let opts = CleanOptions {
+                mode,
+                audit_log: default_audit_log(),
+                allow_commands,
+            };
+            let home = ctx.base.home.clone();
+            let rep = cleaner.execute(&selected, &opts, &AtomicBool::new(false), &|ev| {
+                if let CleanEvent::Item { item, .. } = ev {
+                    let (tag, note) = match &item.outcome {
+                        Outcome::WouldRemove => ("would remove", String::new()),
+                        Outcome::Trashed => ("trashed", String::new()),
+                        Outcome::Deleted => ("deleted", String::new()),
+                        Outcome::CommandRan => ("ran command", String::new()),
+                        Outcome::Skipped(w) => ("skipped", format!("  ({w})")),
+                        Outcome::Failed(w) => ("FAILED", format!("  ({w})")),
+                    };
+                    println!(
+                        "{:>12}  {:>9}  {}{}",
+                        tag,
+                        human(item.bytes),
+                        short(&item.path, &home),
+                        note
+                    );
+                }
+            });
+            println!();
+            match mode {
+                CleanMode::DryRun => println!(
+                    "Dry run: {} would be freed from {} items. Re-run with --yes to move them to the Trash.",
+                    human(rep.freed_bytes),
+                    rep.items.len() - rep.skipped
+                ),
+                _ => println!(
+                    "Freed {} ({} failed, {} skipped).{}",
+                    human(rep.freed_bytes),
+                    rep.failed,
+                    rep.skipped,
+                    if mode == CleanMode::Trash { " Items are in the Trash until you empty it." } else { "" }
+                ),
+            }
+        }
+        Cmd::Volumes => {
+            for v in nkc_core::volumes() {
+                let used = v.total_bytes.saturating_sub(v.available_bytes);
+                println!(
+                    "{:<24} {:>9} used of {:>9}  ({:>9} free)  {}",
+                    v.mount_point.display(),
+                    human(used),
+                    human(v.total_bytes),
+                    human(v.available_bytes),
+                    v.file_system
+                );
+            }
+        }
+        Cmd::Rules => {
+            let rules = RuleSet::builtin();
+            println!("Project rules:");
+            for p in &rules.projects {
+                let targets: Vec<String> = p
+                    .artifacts
+                    .iter()
+                    .map(|a| format!("{} ({})", a.target, a.risk.as_str()))
+                    .collect();
+                println!(
+                    "  {:<10} markers {:?}\n             {}",
+                    p.id,
+                    p.markers,
+                    targets.join(", ")
+                );
+            }
+            println!("\nCache rules (this OS):");
+            for c in rules
+                .caches
+                .iter()
+                .filter(|c| c.applies_here() && c.tool.is_none())
+            {
+                println!(
+                    "  {:<30} {:<8} {}",
+                    c.id,
+                    c.risk.as_str(),
+                    c.paths.join(", ")
+                );
+            }
+            println!("\nAI tools (this OS):");
+            for t in rules.tools.iter().filter(|t| t.applies_here()) {
+                println!("  {:<30} {}", t.name, t.data.join(", "));
+                for c in rules
+                    .caches
+                    .iter()
+                    .filter(|c| c.applies_here() && c.tool.as_ref() == Some(&t.id))
+                {
+                    println!(
+                        "    {:<28} {:<8} {}",
+                        c.id,
+                        c.risk.as_str(),
+                        c.paths.join(", ")
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+struct Ctx {
+    rules: RuleSet,
+    base: BaseDirs,
+}
+
+impl Ctx {
+    fn new(a: &ScanArgs) -> Result<Self> {
+        let base = BaseDirs::from_system().context("cannot determine the home folder")?;
+        let rules = match &a.rules_dir {
+            Some(d) => RuleSet::with_user_rules(d)?,
+            None => match dirs_config() {
+                Some(d) => RuleSet::with_user_rules(&d)?,
+                None => RuleSet::builtin(),
+            },
+        };
+        for r in &a.roots {
+            if !r.is_dir() {
+                bail!("{} is not a folder", r.display());
+            }
+        }
+        Ok(Self { rules, base })
+    }
+
+    fn scan(&self, a: &ScanArgs, progress: bool) -> ScanReport {
+        let mut cfg = ScanConfig::for_home(&self.base.home);
+        if !a.roots.is_empty() {
+            cfg.roots = a.roots.clone();
+        }
+        cfg.excludes.extend(a.exclude.iter().cloned());
+        cfg.min_age_days = a.min_age_days;
+        cfg.include_caches = !a.no_caches;
+        cfg.include_projects = !a.no_projects;
+        let report = scan(
+            &self.rules,
+            &cfg,
+            &self.base,
+            &AtomicBool::new(false),
+            &|ev| {
+                if progress {
+                    if let ScanEvent::Progress { dirs_scanned, .. } = ev {
+                        eprint!("\rScanning… {dirs_scanned} folders");
+                        let _ = std::io::stderr().flush();
+                    }
+                }
+            },
+        );
+        if progress {
+            eprint!("\r\x1b[2K");
+        }
+        report
+    }
+}
+
+fn dirs_config() -> Option<PathBuf> {
+    BaseDirs::from_system().map(|b| b.home.join(".config/nkcleaner/rules"))
+}
+
+fn print_report(r: &ScanReport, base: &BaseDirs, min_bytes: u64) {
+    let home = &base.home;
+    let section = |title: &str, pick: &dyn Fn(&Candidate) -> bool| {
+        let all: Vec<&Candidate> = r.candidates.iter().filter(|c| pick(c)).collect();
+        let rows: Vec<&Candidate> = all
+            .iter()
+            .copied()
+            .filter(|c| c.size.reclaimable >= min_bytes)
+            .collect();
+        let hidden = all.len() - rows.len();
+        if all.is_empty() {
+            return;
+        }
+        println!("{title}");
+        println!("{:>9}  {:<7}  {:<34}  PATH", "SIZE", "RISK", "WHAT");
+        for c in rows {
+            let status = match (c.block, &c.command) {
+                (Some(b), _) => format!("  [kept: {}]", b.describe()),
+                (None, Some(cmd)) => {
+                    format!("  [runs `{}`; size is an upper bound]", cmd.join(" "))
+                }
+                (None, None) => String::new(),
+            };
+            println!(
+                "{:>9}  {:<7}  {:<34}  {}{}",
+                human(c.size.reclaimable),
+                c.risk.as_str(),
+                truncate(&c.label, 34),
+                short(&c.path, home),
+                status
+            );
+        }
+        if hidden > 0 {
+            println!(
+                "{:>9}  ({hidden} smaller items hidden; see --min-size-mb)",
+                ""
+            );
+        }
+        println!();
+    };
+    section("PROJECT ARTIFACTS", &|c| {
+        c.kind == CandidateKind::ProjectArtifact
+    });
+    section("DEVELOPER CACHES", &|c| {
+        c.kind == CandidateKind::GlobalCache && c.tool.is_none()
+    });
+    section("AI TOOL CACHES", &|c| c.tool.is_some());
+    if !r.tools.is_empty() {
+        println!("AI TOOLS");
+        println!("{:>9}  {:>9}  {:<20}  FOLDERS", "ON DISK", "SAFE", "TOOL");
+        for t in &r.tools {
+            let safe: u64 = r
+                .candidates
+                .iter()
+                .filter(|c| {
+                    c.tool.as_deref() == Some(t.id.as_str())
+                        && c.is_cleanable()
+                        && c.risk == Risk::Safe
+                })
+                .map(|c| c.size.reclaimable)
+                .sum();
+            let paths: Vec<String> = t.paths.iter().map(|p| short(p, home)).collect();
+            println!(
+                "{:>9}  {:>9}  {:<20}  {}",
+                human(t.size.physical),
+                human(safe),
+                truncate(&t.name, 20),
+                paths.join(", ")
+            );
+        }
+        println!();
+    }
+    println!(
+        "{} projects, {} folders scanned in {:.1}s{}",
+        r.projects.len(),
+        r.dirs_scanned,
+        r.duration_ms as f64 / 1000.0,
+        if r.unreadable_dirs > 0 {
+            format!(" ({} unreadable)", r.unreadable_dirs)
+        } else {
+            String::new()
+        }
+    );
+    println!(
+        "Recoverable: {} safe, {} including caution",
+        human(r.recoverable(Risk::Safe)),
+        human(r.recoverable(Risk::Caution))
+    );
+}
+
+fn short(p: &std::path::Path, home: &std::path::Path) -> String {
+    match p.strip_prefix(home) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => p.display().to_string(),
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        let t: String = s.chars().take(n - 1).collect();
+        format!("{t}…")
+    }
+}
+
+fn human(b: u64) -> String {
+    const U: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = b as f64;
+    let mut i = 0;
+    while v >= 1000.0 && i < U.len() - 1 {
+        v /= 1000.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{b} B")
+    } else {
+        format!("{v:.1} {}", U[i])
+    }
+}

@@ -1,0 +1,383 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../src/rust/api/engine.dart' as rust;
+import '../src/rust/api/engine.dart'
+    show
+        CandidateItem,
+        CleanMethod,
+        CleanResultItem,
+        CleanStatus,
+        CleanUpdate_Done,
+        CleanUpdate_Item,
+        CleanUpdate_Started,
+        HistoryEntry,
+        ItemKind,
+        ProjectItem,
+        RiskLevel,
+        ScanOptions,
+        ScanSummary,
+        ScanUpdate,
+        ScanUpdate_Candidate,
+        ScanUpdate_Done,
+        ScanUpdate_Progress,
+        ScanUpdate_Project,
+        ScanUpdate_Tool,
+        ToolUsageItem,
+        Volume;
+
+enum AppPage { dashboard, projects, caches, aiTools, review, history, settings }
+
+/// All app state. Listeners are notified at most every 100 ms while a scan
+/// or clean is streaming, so large scans do not flood the UI.
+class AppState extends ChangeNotifier {
+  AppState() {
+    refreshVolumes();
+    refreshHistory();
+  }
+
+  final String home = rust.homeDir();
+  ScanOptions options = rust.defaultScanOptions();
+  AppPage page = AppPage.dashboard;
+
+  // Scan
+  bool scanning = false;
+  int dirsScanned = 0;
+  String currentPath = '';
+  ScanSummary? summary;
+  String? error;
+  final Map<String, ProjectItem> projects = {};
+  final Map<String, CandidateItem> candidates = {};
+  final Map<String, ToolUsageItem> tools = {};
+  final Set<String> selected = {};
+  StreamSubscription<ScanUpdate>? _scanSub;
+
+  // Clean
+  bool cleaning = false;
+  int cleanTotal = 0;
+  final List<CleanResultItem> cleanResults = [];
+  int? lastFreed;
+  CleanMethod method = CleanMethod.trash;
+
+  // System
+  List<Volume> volumes = [];
+  List<HistoryEntry> history = [];
+  bool fullDiskAccess = rust.hasFullDiskAccess();
+
+  Timer? _notifyTimer;
+
+  void _notifySoon() {
+    _notifyTimer ??= Timer(const Duration(milliseconds: 100), () {
+      _notifyTimer = null;
+      notifyListeners();
+    });
+  }
+
+  void go(AppPage p) {
+    page = p;
+    notifyListeners();
+  }
+
+  // ---------- derived ----------
+
+  bool get hasResults => summary != null || candidates.isNotEmpty;
+
+  static bool preselect(CandidateItem c) =>
+      c.blocked == null && c.risk == RiskLevel.safe && c.command == null;
+
+  Iterable<CandidateItem> get _cleanable =>
+      candidates.values.where((c) => c.blocked == null);
+
+  int recoverable(RiskLevel max) => _cleanable
+      .where((c) => c.risk.index <= max.index && c.command == null)
+      .fold(0, (a, c) => a + c.reclaimableBytes);
+
+  int get selectedBytes => selected
+      .map((p) => candidates[p])
+      .whereType<CandidateItem>()
+      .fold(0, (a, c) => a + c.reclaimableBytes);
+
+  List<CandidateItem> get selectedItems {
+    final l = selected
+        .map((p) => candidates[p])
+        .whereType<CandidateItem>()
+        .toList();
+    l.sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+    return l;
+  }
+
+  /// Developer caches, without the AI tool caches.
+  List<CandidateItem> get caches {
+    final l = candidates.values
+        .where((c) => c.kind == ItemKind.globalCache && c.tool == null)
+        .toList();
+    l.sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+    return l;
+  }
+
+  /// Every AI tool cache, largest first.
+  List<CandidateItem> get aiCaches {
+    final l = candidates.values.where((c) => c.tool != null).toList();
+    l.sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+    return l;
+  }
+
+  /// Caches of one AI tool, largest first.
+  List<CandidateItem> aiCachesOf(String toolId) =>
+      aiCaches.where((c) => c.tool == toolId).toList();
+
+  /// AI tools found by the last scan, by disk used, largest first.
+  List<ToolUsageItem> get aiTools =>
+      tools.values.toList()
+        ..sort((a, b) => b.physicalBytes.compareTo(a.physicalBytes));
+
+  /// The breakdown bucket an item counts in.
+  static String _bucket(CandidateItem c) => c.tool != null
+      ? 'AI tools'
+      : c.kind == ItemKind.globalCache
+      ? 'Developer caches'
+      : c.ecosystem;
+
+  /// Artifacts grouped by project root, projects sorted by total size.
+  List<MapEntry<String, List<CandidateItem>>> get artifactsByProject {
+    final m = <String, List<CandidateItem>>{};
+    for (final c in candidates.values) {
+      if (c.kind != ItemKind.projectArtifact || c.projectRoot == null) continue;
+      m.putIfAbsent(c.projectRoot!, () => []).add(c);
+    }
+    for (final l in m.values) {
+      l.sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+    }
+    int total(List<CandidateItem> l) =>
+        l.fold(0, (a, c) => a + c.reclaimableBytes);
+    return m.entries.toList()
+      ..sort((a, b) => total(b.value).compareTo(total(a.value)));
+  }
+
+  /// Cleanable bytes per ecosystem (artifacts) plus one "caches" bucket.
+  Map<String, int> get breakdown {
+    final m = <String, int>{};
+    for (final c in _cleanable) {
+      if (c.command != null) continue;
+      final key = _bucket(c);
+      m[key] = (m[key] ?? 0) + c.reclaimableBytes;
+    }
+    return Map.fromEntries(
+      m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)),
+    );
+  }
+
+  /// Cleanable bytes at exactly [risk] (tool-command items excluded).
+  int bytesAt(RiskLevel risk) => _cleanable
+      .where((c) => c.risk == risk && c.command == null)
+      .fold(0, (a, c) => a + c.reclaimableBytes);
+
+  /// Bytes the safety checks kept (git-tracked, recently edited, guarded).
+  int get keptBytes => candidates.values
+      .where((c) => c.blocked != null)
+      .fold(0, (a, c) => a + c.reclaimableBytes);
+
+  /// Item count per [breakdown] key.
+  Map<String, int> get breakdownCounts {
+    final m = <String, int>{};
+    for (final c in _cleanable) {
+      if (c.command != null) continue;
+      final key = _bucket(c);
+      m[key] = (m[key] ?? 0) + 1;
+    }
+    return m;
+  }
+
+  /// Bytes freed by every cleanup in [history].
+  int get freedTotal => history
+      .where(
+        (h) => const ['trashed', 'deleted', 'command_ran'].contains(h.status),
+      )
+      .fold(0, (a, h) => a + h.bytes);
+
+  // ---------- selection ----------
+
+  void toggle(String path) {
+    final c = candidates[path];
+    if (c == null || c.blocked != null) return;
+    selected.contains(path) ? selected.remove(path) : selected.add(path);
+    notifyListeners();
+  }
+
+  void setSelected(Iterable<CandidateItem> items, bool value) {
+    for (final c in items) {
+      if (c.blocked != null) continue;
+      value ? selected.add(c.path) : selected.remove(c.path);
+    }
+    notifyListeners();
+  }
+
+  void selectUpTo(RiskLevel max) {
+    selected
+      ..clear()
+      ..addAll(
+        _cleanable
+            .where((c) => c.risk.index <= max.index && c.command == null)
+            .map((c) => c.path),
+      );
+    notifyListeners();
+  }
+
+  // ---------- scan ----------
+
+  void startScan() {
+    _scanSub?.cancel();
+    projects.clear();
+    candidates.clear();
+    tools.clear();
+    selected.clear();
+    cleanResults.clear();
+    lastFreed = null;
+    summary = null;
+    error = null;
+    dirsScanned = 0;
+    currentPath = '';
+    scanning = true;
+    fullDiskAccess = rust.hasFullDiskAccess();
+    notifyListeners();
+
+    _scanSub = rust
+        .startScan(options: options)
+        .listen(
+          (u) {
+            switch (u) {
+              case ScanUpdate_Progress(:final dirsScanned, :final current):
+                this.dirsScanned = dirsScanned;
+                currentPath = current;
+              case ScanUpdate_Project(:final field0):
+                projects[field0.root] = field0;
+              case ScanUpdate_Candidate(:final field0):
+                candidates[field0.path] = field0;
+                if (preselect(field0)) selected.add(field0.path);
+              case ScanUpdate_Tool(:final field0):
+                tools[field0.id] = field0;
+              case ScanUpdate_Done(:final field0):
+                summary = field0;
+                dirsScanned = field0.dirsScanned;
+                scanning = false;
+                refreshVolumes();
+            }
+            _notifySoon();
+          },
+          onError: (Object e) {
+            error = e.toString();
+            scanning = false;
+            notifyListeners();
+          },
+          onDone: () {
+            scanning = false;
+            notifyListeners();
+          },
+        );
+  }
+
+  void cancelScan() => rust.cancelScan();
+
+  // ---------- clean ----------
+
+  void setMethod(CleanMethod m) {
+    method = m;
+    notifyListeners();
+  }
+
+  void clean() {
+    if (cleaning || selected.isEmpty) return;
+    cleaning = true;
+    cleanResults.clear();
+    lastFreed = null;
+    cleanTotal = selected.length;
+    notifyListeners();
+
+    // Selecting an item that runs a tool command is the consent to run it.
+    rust
+        .clean(paths: selected.toList(), method: method, allowCommands: true)
+        .listen(
+          (u) {
+            switch (u) {
+              case CleanUpdate_Started(:final total):
+                cleanTotal = total;
+              case CleanUpdate_Item(:final item):
+                cleanResults.add(item);
+                if (const [
+                  CleanStatus.trashed,
+                  CleanStatus.deleted,
+                  CleanStatus.commandRan,
+                ].contains(item.status)) {
+                  candidates.remove(item.path);
+                  selected.remove(item.path);
+                }
+              case CleanUpdate_Done(:final freedBytes):
+                lastFreed = freedBytes;
+                cleaning = false;
+                refreshVolumes();
+                refreshHistory();
+            }
+            _notifySoon();
+          },
+          onError: (Object e) {
+            error = e.toString();
+            cleaning = false;
+            notifyListeners();
+          },
+          onDone: () {
+            cleaning = false;
+            notifyListeners();
+          },
+        );
+  }
+
+  void cancelClean() => rust.cancelClean();
+
+  // ---------- system ----------
+
+  Future<void> refreshVolumes() async {
+    volumes = await rust.volumes();
+    notifyListeners();
+  }
+
+  Future<void> refreshHistory() async {
+    history = await rust.history(limit: 500);
+    notifyListeners();
+  }
+
+  void recheckFullDiskAccess() {
+    fullDiskAccess = rust.hasFullDiskAccess();
+    notifyListeners();
+  }
+
+  void updateOptions(ScanOptions Function(ScanOptions o) f) {
+    options = f(options);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _scanSub?.cancel();
+    _notifyTimer?.cancel();
+    super.dispose();
+  }
+}
+
+extension ScanOptionsCopy on ScanOptions {
+  ScanOptions copyWith({
+    List<String>? roots,
+    List<String>? excludes,
+    int? minAgeDays,
+    bool? includeProjects,
+    bool? includeCaches,
+    bool? checkGit,
+  }) => ScanOptions(
+    roots: roots ?? this.roots,
+    excludes: excludes ?? this.excludes,
+    minAgeDays: minAgeDays ?? this.minAgeDays,
+    includeProjects: includeProjects ?? this.includeProjects,
+    includeCaches: includeCaches ?? this.includeCaches,
+    checkGit: checkGit ?? this.checkGit,
+  );
+}

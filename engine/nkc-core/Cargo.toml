@@ -1,0 +1,19 @@
+[package]
+name = "nkc-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NKCleaner engine: project detection, dev-cache rules, sizing, safety guard and cleanup."
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+rayon.workspace = true
+dirs.workspace = true
+trash.workspace = true
+sysinfo.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

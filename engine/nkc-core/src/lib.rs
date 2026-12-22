@@ -1,0 +1,46 @@
+//! NKCleaner engine.
+//!
+//! Pipeline: [`scan::scan`] finds projects and caches and sizes them; the
+//! caller picks [`Candidate`]s; [`clean::Cleaner::execute`] re-validates each
+//! one against the rules and the [`guard::Guard`] and then removes it.
+
+pub mod clean;
+pub mod guard;
+pub mod model;
+pub mod paths;
+pub mod rules;
+pub mod scan;
+pub mod size;
+pub mod vcs;
+
+pub use model::*;
+
+/// Total and free space per mounted volume (physical disks only).
+pub fn volumes() -> Vec<VolumeInfo> {
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+        return Vec::new();
+    };
+    let mut out: Vec<VolumeInfo> = disks
+        .iter()
+        .filter(|d| d.total_space() > 0)
+        .map(|d| VolumeInfo {
+            name: d.name().to_string_lossy().into_owned(),
+            mount_point: d.mount_point().to_path_buf(),
+            file_system: d.file_system().to_string_lossy().into_owned(),
+            total_bytes: d.total_space(),
+            available_bytes: d.available_space(),
+            removable: d.is_removable(),
+        })
+        .collect();
+    // On macOS the APFS system and data volumes share one container; keep
+    // a single entry per (total, available) pair, preferring "/".
+    out.sort_by_key(|v| {
+        (
+            v.mount_point != std::path::Path::new("/"),
+            v.mount_point.clone(),
+        )
+    });
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|v| seen.insert((v.total_bytes, v.available_bytes, v.file_system.clone())));
+    out
+}

@@ -1,0 +1,424 @@
+//! Discover projects and caches, then size every candidate.
+//!
+//! Phase 1 walks the configured roots in parallel. A directory becomes a
+//! project only if it contains one of a rule's marker files; only that rule's
+//! targets directly under it become candidates, and the walk never descends
+//! into a claimed target. Phase 2 applies the git and activity checks and
+//! sizes each candidate. Phase 3 resolves global cache rules and measures
+//! how much disk each AI tool uses.
+
+use crate::model::*;
+use crate::paths::{is_real_dir, now_unix, unix_secs, BaseDirs};
+use crate::rules::{ProjectRule, RuleSet};
+use crate::size::{device, measure};
+use crate::vcs;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::time::Instant;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanConfig {
+    /// Where to look for projects.
+    pub roots: Vec<PathBuf>,
+    /// Folders (and everything below them) the project walk skips.
+    pub excludes: Vec<PathBuf>,
+    pub include_projects: bool,
+    pub include_caches: bool,
+    /// Artifacts of projects modified within this many days are blocked.
+    pub min_age_days: u64,
+    /// Block targets that contain git-tracked files.
+    pub check_git: bool,
+    pub max_depth: usize,
+    /// Skip dot-folders directly inside the home folder (tool caches and
+    /// config such as ~/.pub-cache, which contain package sources).
+    pub skip_hidden_in_home: bool,
+    /// Do not cross into other mounted file systems.
+    pub one_file_system: bool,
+}
+
+impl ScanConfig {
+    /// Defaults for scanning a home folder.
+    pub fn for_home(home: &Path) -> Self {
+        let mut excludes = vec![
+            home.join("Library"),
+            home.join(".Trash"),
+            home.join("Applications"),
+        ];
+        if cfg!(windows) {
+            excludes.push(home.join("AppData"));
+        }
+        Self {
+            roots: vec![home.to_path_buf()],
+            excludes,
+            include_projects: true,
+            include_caches: true,
+            min_age_days: 7,
+            check_git: true,
+            max_depth: 14,
+            skip_hidden_in_home: true,
+            one_file_system: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ScanEvent {
+    Progress { dirs_scanned: u64, current: PathBuf },
+    ProjectFound(ProjectInfo),
+    Candidate(Candidate),
+    ToolUsage(ToolUsage),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ScanReport {
+    /// Sorted by reclaimable size, largest first.
+    pub candidates: Vec<Candidate>,
+    pub projects: Vec<ProjectInfo>,
+    /// Disk used by each AI tool found, largest first.
+    #[serde(default)]
+    pub tools: Vec<ToolUsage>,
+    pub dirs_scanned: u64,
+    pub unreadable_dirs: u64,
+    pub duration_ms: u64,
+    pub cancelled: bool,
+}
+
+impl ScanReport {
+    /// Bytes freed by cleaning every unblocked candidate up to `max_risk`.
+    pub fn recoverable(&self, max_risk: Risk) -> u64 {
+        self.candidates
+            .iter()
+            .filter(|c| c.is_cleanable() && c.risk <= max_risk)
+            .map(|c| c.size.reclaimable)
+            .sum()
+    }
+}
+
+struct FoundTarget {
+    path: PathBuf,
+    rel: String,
+    rule_id: String,
+    ecosystem: String,
+    label: String,
+    risk: Risk,
+    regen: Option<String>,
+}
+
+struct FoundProject {
+    root: PathBuf,
+    ecosystems: Vec<String>,
+    modified: Option<i64>,
+    targets: Vec<FoundTarget>,
+}
+
+struct Walker<'a> {
+    rules: &'a RuleSet,
+    cfg: &'a ScanConfig,
+    home: Option<PathBuf>,
+    excludes: Vec<PathBuf>,
+    cancel: &'a AtomicBool,
+    emit: &'a (dyn Fn(ScanEvent) + Sync),
+    dirs: AtomicU64,
+    unreadable: AtomicU64,
+    found: Mutex<Vec<FoundProject>>,
+}
+
+/// Run a full scan. `emit` receives streaming events from worker threads.
+pub fn scan(
+    rules: &RuleSet,
+    cfg: &ScanConfig,
+    base: &BaseDirs,
+    cancel: &AtomicBool,
+    emit: &(dyn Fn(ScanEvent) + Sync),
+) -> ScanReport {
+    let start = Instant::now();
+    let w = Walker {
+        rules,
+        cfg,
+        home: std::fs::canonicalize(&base.home).ok(),
+        excludes: cfg
+            .excludes
+            .iter()
+            .map(|x| std::fs::canonicalize(x).unwrap_or_else(|_| x.clone()))
+            .collect(),
+        cancel,
+        emit,
+        dirs: AtomicU64::new(0),
+        unreadable: AtomicU64::new(0),
+        found: Mutex::new(Vec::new()),
+    };
+
+    if cfg.include_projects {
+        let roots: Vec<PathBuf> = cfg
+            .roots
+            .iter()
+            .filter_map(|r| std::fs::canonicalize(r).ok())
+            .filter(|r| is_real_dir(r))
+            .collect();
+        roots.par_iter().for_each(|r| w.visit(r, 0, device(r), &[]));
+    }
+
+    let mut projects_found = std::mem::take(&mut *w.found.lock().unwrap());
+    projects_found.sort_by(|a, b| a.root.cmp(&b.root));
+    let now = now_unix();
+
+    // Phase 2: git/activity checks and sizing, per project in parallel.
+    let mut results: Vec<(ProjectInfo, Vec<Candidate>)> = projects_found
+        .into_par_iter()
+        .map(|p| {
+            let repo = if cfg.check_git {
+                vcs::repo_root(&p.root)
+            } else {
+                None
+            };
+            let rels: Vec<String> = p.targets.iter().map(|t| t.rel.clone()).collect();
+            let tracked = repo.as_ref().map(|_| vcs::tracked_targets(&p.root, &rels));
+            let dirty = repo.is_some() && vcs::is_dirty(&p.root);
+            let recent = p
+                .modified
+                .is_some_and(|m| now - m < (cfg.min_age_days as i64) * 86_400);
+            let info = ProjectInfo {
+                root: p.root.clone(),
+                ecosystems: p.ecosystems.clone(),
+                modified: p.modified,
+                in_git: repo.is_some(),
+                dirty,
+            };
+            (w.emit)(ScanEvent::ProjectFound(info.clone()));
+            let cands: Vec<Candidate> = p
+                .targets
+                .into_par_iter()
+                .map(|t| {
+                    let block = match &tracked {
+                        Some(None) => Some(BlockReason::GitUnavailable),
+                        Some(Some(set)) if set.contains(&t.rel) => Some(BlockReason::TrackedByGit),
+                        _ if recent => Some(BlockReason::RecentlyActive),
+                        _ => None,
+                    };
+                    let c = Candidate {
+                        size: measure(&t.path, cancel),
+                        path: t.path,
+                        kind: CandidateKind::ProjectArtifact,
+                        rule_id: t.rule_id,
+                        ecosystem: t.ecosystem,
+                        label: t.label,
+                        risk: t.risk,
+                        project_root: Some(p.root.clone()),
+                        project_modified: p.modified,
+                        project_dirty: dirty,
+                        regen: t.regen,
+                        command: None,
+                        block,
+                        tool: None,
+                    };
+                    (w.emit)(ScanEvent::Candidate(c.clone()));
+                    c
+                })
+                .collect();
+            (info, cands)
+        })
+        .collect();
+
+    // Phase 3: global caches.
+    let mut cache_cands: Vec<Candidate> = Vec::new();
+    if cfg.include_caches && !cancel.load(Relaxed) {
+        let items: Vec<(&crate::rules::CacheRule, PathBuf)> = rules
+            .caches
+            .iter()
+            .filter(|c| c.applies_here())
+            .flat_map(|c| c.resolve(base).into_iter().map(move |p| (c, p)))
+            .collect();
+        cache_cands = items
+            .into_par_iter()
+            .map(|(rule, path)| {
+                let c = Candidate {
+                    size: measure(&path, cancel),
+                    path,
+                    kind: CandidateKind::GlobalCache,
+                    rule_id: rule.id.clone(),
+                    ecosystem: rule.id.split('.').next().unwrap_or(&rule.id).to_string(),
+                    label: rule.name.clone(),
+                    risk: rule.risk,
+                    project_root: None,
+                    project_modified: None,
+                    project_dirty: false,
+                    regen: rule.regen.clone(),
+                    command: rule.command.clone(),
+                    block: None,
+                    tool: rule.tool.clone(),
+                };
+                (w.emit)(ScanEvent::Candidate(c.clone()));
+                c
+            })
+            .collect();
+    }
+
+    // Phase 3b: disk used by each AI tool.
+    let mut tools: Vec<ToolUsage> = Vec::new();
+    if cfg.include_caches && !cancel.load(Relaxed) {
+        tools = rules
+            .tools
+            .par_iter()
+            .filter(|t| t.applies_here())
+            .filter_map(|t| {
+                let paths = t.resolve(base);
+                if paths.is_empty() {
+                    return None;
+                }
+                let size = paths.par_iter().map(|p| measure(p, cancel)).reduce(
+                    SizeInfo::default,
+                    |a, b| SizeInfo {
+                        physical: a.physical + b.physical,
+                        apparent: a.apparent + b.apparent,
+                        reclaimable: a.reclaimable + b.reclaimable,
+                        files: a.files + b.files,
+                    },
+                );
+                let u = ToolUsage {
+                    id: t.id.clone(),
+                    name: t.name.clone(),
+                    paths,
+                    size,
+                };
+                (w.emit)(ScanEvent::ToolUsage(u.clone()));
+                Some(u)
+            })
+            .collect();
+        tools.sort_by(|a, b| b.size.physical.cmp(&a.size.physical).then(a.id.cmp(&b.id)));
+    }
+
+    let mut report = ScanReport {
+        tools,
+        dirs_scanned: w.dirs.load(Relaxed),
+        unreadable_dirs: w.unreadable.load(Relaxed),
+        cancelled: cancel.load(Relaxed),
+        ..Default::default()
+    };
+    for (info, cands) in results.drain(..) {
+        report.projects.push(info);
+        report.candidates.extend(cands);
+    }
+    report.candidates.extend(cache_cands);
+    report.candidates.sort_by(|a, b| {
+        b.size
+            .reclaimable
+            .cmp(&a.size.reclaimable)
+            .then(a.path.cmp(&b.path))
+    });
+    report.duration_ms = start.elapsed().as_millis() as u64;
+    report
+}
+
+impl Walker<'_> {
+    fn visit(&self, dir: &Path, depth: usize, root_dev: Option<u64>, inherited: &[PathBuf]) {
+        if self.cancel.load(Relaxed) || depth > self.cfg.max_depth {
+            return;
+        }
+        let n = self.dirs.fetch_add(1, Relaxed) + 1;
+        if n.is_multiple_of(512) {
+            (self.emit)(ScanEvent::Progress {
+                dirs_scanned: n,
+                current: dir.to_path_buf(),
+            });
+        }
+        let entries: Vec<std::fs::DirEntry> = match std::fs::read_dir(dir) {
+            Ok(rd) => rd.flatten().collect(),
+            Err(_) => {
+                self.unreadable.fetch_add(1, Relaxed);
+                return;
+            }
+        };
+        let names: Vec<String> = entries
+            .iter()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+
+        // Project detection.
+        let matched: Vec<&ProjectRule> = self
+            .rules
+            .projects
+            .iter()
+            .filter(|r| r.matches(dir, &names))
+            .collect();
+        let mut claimed: Vec<PathBuf> = inherited.to_vec();
+        if !matched.is_empty() {
+            let mut targets = Vec::new();
+            for rule in &matched {
+                for a in &rule.artifacts {
+                    let mut p = dir.to_path_buf();
+                    p.extend(a.target.split('/'));
+                    if claimed.contains(&p) || !is_real_dir(&p) {
+                        continue;
+                    }
+                    claimed.push(p.clone());
+                    targets.push(FoundTarget {
+                        path: p,
+                        rel: a.target.clone(),
+                        rule_id: rule.artifact_rule_id(a),
+                        ecosystem: rule.id.clone(),
+                        label: format!("{} – {}", rule.name, a.label),
+                        risk: a.risk,
+                        regen: a.regen.clone(),
+                    });
+                }
+            }
+            let modified = last_activity(&entries, &claimed);
+            self.found.lock().unwrap().push(FoundProject {
+                root: dir.to_path_buf(),
+                ecosystems: matched.iter().map(|r| r.id.clone()).collect(),
+                modified,
+                targets,
+            });
+        }
+
+        // Recurse into sub-folders that are not claimed or skipped.
+        let is_home = self.home.as_deref() == Some(dir);
+        let subdirs: Vec<PathBuf> = entries
+            .iter()
+            .zip(&names)
+            .filter(|(e, name)| {
+                if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    return false; // files and symlinks
+                }
+                let p = e.path();
+                if claimed.contains(&p) || self.excludes.iter().any(|x| p.starts_with(x)) {
+                    return false;
+                }
+                if is_home && self.cfg.skip_hidden_in_home && name.starts_with('.') {
+                    return false;
+                }
+                if self.rules.should_skip(&p, name) {
+                    return false;
+                }
+                if self.cfg.one_file_system && root_dev.is_some() && device(&p) != root_dev {
+                    return false;
+                }
+                true
+            })
+            .map(|(e, _)| e.path())
+            .collect();
+
+        subdirs.par_iter().for_each(|sub| {
+            let below: Vec<PathBuf> = claimed
+                .iter()
+                .filter(|c| c.starts_with(sub))
+                .cloned()
+                .collect();
+            self.visit(sub, depth + 1, root_dev, &below);
+        });
+    }
+}
+
+/// Newest modification time among a project's top-level entries, ignoring
+/// the build output we are about to clean.
+fn last_activity(entries: &[std::fs::DirEntry], claimed: &[PathBuf]) -> Option<i64> {
+    entries
+        .iter()
+        .filter(|e| !claimed.contains(&e.path()))
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .filter_map(unix_secs)
+        .max()
+}

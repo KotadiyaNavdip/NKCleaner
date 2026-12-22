@@ -1,0 +1,125 @@
+# NKCleaner
+
+A developer cleanup and storage tool for macOS, with Windows and Linux to follow.
+It finds development projects and their build output (Flutter `build/`,
+`node_modules`, Cargo `target/`, Gradle, Xcode and more) and developer caches
+(Xcode DerivedData, Gradle, pub, npm, Cargo, CocoaPods and others). It also
+shows how much disk AI tools use (Claude Code, Claude, Antigravity, ChatGPT,
+Codex, Gemini, Cursor and others) and which of their caches can be cleaned. It
+shows how much space you can get back before anything is removed.
+
+## Layout
+
+```
+engine/                 Rust workspace
+  nkc-core/             scanner, rules, sizing, safety guard, cleaner
+    rules/*.toml        built-in rules (embedded into the binary);
+                        ai_tools.toml has the AI tool rules
+  nkc-cli/              `nkc` command-line tool
+app/                    Flutter desktop app (macOS / Windows / Linux)
+  rust/                 flutter_rust_bridge crate wrapping nkc-core
+  lib/                  UI: dashboard, projects, caches, AI tools, review,
+                        history, settings
+  assets/icon/          app icon source (app_icon.svg)
+docs/rules.md           how to write rules
+scripts/run-macos.sh    run the app with the toolchain it needs
+scripts/ci.sh           local CI (GitHub Actions is off)
+scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
+.githooks/pre-push      runs local CI before each push
+```
+
+## How it works
+
+1. **Discover.** It walks the scan folders in parallel. A folder counts as a
+   project only if it has a marker file (such as `pubspec.yaml` or
+   `Cargo.toml`). Only that ecosystem's listed targets under the folder can be
+   candidates. The walk never follows symlinks and never leaves the starting
+   file system. It skips `~/Library`, dot-folders in your home folder, and SDK
+   checkouts.
+2. **Check.** It keeps a target if git tracks any file inside it, or if the
+   project was changed in the last 7 days (you can change this).
+3. **Size.** It measures space used on disk. A hard-linked file is counted
+   once, and counts as reclaimable only when no link to it remains outside the
+   folder. pnpm stores rely on this.
+4. **Review.** Safe items are selected for you. Caution and review items are
+   not.
+5. **Clean.** For every item it checks again that the rule still matches, the
+   marker is still there, git tracks nothing inside, and the guard allows it.
+   Then it moves the item to the Trash (the default) or deletes it. Every
+   action is added to `~/Library/Application Support/NKCleaner/audit.jsonl`.
+
+See [docs/rules.md](docs/rules.md) for the rule format and the guard's limits.
+
+## CLI
+
+```sh
+cd engine
+cargo run --release -p nkc-cli -- scan                      # whole home folder
+cargo run --release -p nkc-cli -- scan ~/Documents --no-caches
+cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
+cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
+cargo run --release -p nkc-cli -- volumes
+cargo run --release -p nkc-cli -- rules
+```
+
+`clean` is a dry run unless you pass `--yes`. With `--yes` it moves items to
+the Trash. Add `--delete` to remove them permanently.
+
+## App
+
+You need Flutter, plus rustup for the Rust build step (cargokit). On macOS with
+Homebrew:
+
+```sh
+brew install rustup                                      # keg-only; leaves Homebrew rust alone
+/opt/homebrew/opt/rustup/bin/rustup default stable
+cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+
+./scripts/run-macos.sh                                    # run the app
+```
+
+After you change `app/rust/src/api/*.rs`, regenerate the bindings:
+
+```sh
+cd app && flutter_rust_bridge_codegen generate
+```
+
+The macOS app is not sandboxed. It's meant for direct distribution: Developer
+ID signing plus notarization. If it has Full Disk Access it can measure every
+cache. The dashboard shows a banner with a link to the setting when access is
+missing.
+
+## Tests and CI
+
+CI runs locally. GitHub Actions is turned off for this repo.
+
+```sh
+scripts/ci.sh                  # format, clippy, tests for engine and app (~1 min)
+scripts/ci.sh --integration    # also the macOS integration tests
+```
+
+A pre-push hook runs `scripts/ci.sh` before every push. Turn it on once per
+clone with `git config core.hooksPath .githooks`. To skip it for one push, use
+`git push --no-verify`.
+
+Individual suites:
+
+```sh
+cd engine && cargo test                                   # guard, rules, sizing, scan+clean fixtures
+cd app && flutter test                                     # unit tests
+cd app && flutter test integration_test -d macos           # app + real Rust engine, scan → clean
+```
+
+The integration test removes a fixture `build/` folder in a temp directory and
+writes one entry to the real audit log.
+
+## Status
+
+Milestone 1 (dev cleanup) is in place. Still to do:
+
+- Settings are not saved between launches.
+- No folder picker yet. Paths are typed in.
+- The busy-file check (`lsof` or Restart Manager) is not implemented.
+- Docker is not covered.
+- Milestone 2: full-disk analyzer (treemap, large files, duplicates).
+- Milestone 3: scheduled scans, menu-bar icon, Windows and Linux packaging.

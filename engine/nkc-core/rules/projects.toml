@@ -1,0 +1,409 @@
+# Project artifact rules.
+#
+# A directory is treated as a project of a given ecosystem only when it contains
+# one of the `markers` (exact file/dir name, `*.ext` suffix match, or a relative
+# path containing `/`). Only the listed `target`s directly under that project
+# root can ever become cleanup candidates.
+#
+# risk:  safe    = regenerated automatically by the next build
+#        caution = regenerable, but needs a re-download / reinstall step
+#        review  = listed, never pre-selected
+#
+# Rules are ordered by priority: if two rules claim the same path, the first wins.
+
+[[project]]
+id = "flutter"
+name = "Flutter / Dart"
+markers = ["pubspec.yaml"]
+
+  [[project.artifact]]
+  target = "build"
+  label = "Build output"
+  risk = "safe"
+  regen = "flutter build / flutter run"
+
+  [[project.artifact]]
+  target = ".dart_tool"
+  label = "Dart tool cache"
+  risk = "safe"
+  regen = "flutter pub get"
+
+  [[project.artifact]]
+  target = "ios/Pods"
+  label = "iOS CocoaPods"
+  risk = "caution"
+  regen = "cd ios && pod install"
+
+  [[project.artifact]]
+  target = "macos/Pods"
+  label = "macOS CocoaPods"
+  risk = "caution"
+  regen = "cd macos && pod install"
+
+  [[project.artifact]]
+  target = "android/.gradle"
+  label = "Android Gradle cache"
+  risk = "safe"
+  regen = "Rebuilt by Gradle"
+
+  [[project.artifact]]
+  target = "android/app/build"
+  label = "Android app build"
+  risk = "safe"
+  regen = "flutter build apk"
+
+[[project]]
+id = "node"
+name = "Node.js"
+markers = ["package.json"]
+
+  [[project.artifact]]
+  target = "node_modules"
+  label = "node_modules"
+  risk = "caution"
+  regen = "npm install / yarn / pnpm install"
+
+  [[project.artifact]]
+  target = ".next"
+  label = "Next.js build"
+  risk = "safe"
+  regen = "next build"
+
+  [[project.artifact]]
+  target = ".nuxt"
+  label = "Nuxt build"
+  risk = "safe"
+  regen = "nuxt build"
+
+  [[project.artifact]]
+  target = ".turbo"
+  label = "Turborepo cache"
+  risk = "safe"
+  regen = "Rebuilt by turbo"
+
+  [[project.artifact]]
+  target = ".parcel-cache"
+  label = "Parcel cache"
+  risk = "safe"
+  regen = "Rebuilt by parcel"
+
+  [[project.artifact]]
+  target = ".angular"
+  label = "Angular cache"
+  risk = "safe"
+  regen = "Rebuilt by ng build"
+
+  [[project.artifact]]
+  target = ".svelte-kit"
+  label = "SvelteKit build"
+  risk = "safe"
+  regen = "Rebuilt by vite"
+
+  [[project.artifact]]
+  target = "dist"
+  label = "dist output"
+  risk = "caution"
+  regen = "Project build script"
+
+  [[project.artifact]]
+  target = "coverage"
+  label = "Test coverage"
+  risk = "safe"
+  regen = "Re-run tests with coverage"
+
+[[project]]
+id = "rust"
+name = "Rust"
+markers = ["Cargo.toml"]
+
+  [[project.artifact]]
+  target = "target"
+  label = "Cargo target"
+  risk = "safe"
+  regen = "cargo build"
+
+[[project]]
+id = "gradle"
+name = "Gradle / Android"
+markers = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"]
+
+  [[project.artifact]]
+  target = "build"
+  label = "Gradle build"
+  risk = "safe"
+  regen = "./gradlew build"
+
+  [[project.artifact]]
+  target = ".gradle"
+  label = "Gradle project cache"
+  risk = "safe"
+  regen = "Rebuilt by Gradle"
+
+  [[project.artifact]]
+  target = "app/build"
+  label = "App module build"
+  risk = "safe"
+  regen = "./gradlew assemble"
+
+  [[project.artifact]]
+  target = ".cxx"
+  label = "NDK build cache"
+  risk = "safe"
+  regen = "Rebuilt by Gradle"
+
+[[project]]
+id = "maven"
+name = "Maven"
+markers = ["pom.xml"]
+
+  [[project.artifact]]
+  target = "target"
+  label = "Maven target"
+  risk = "safe"
+  regen = "mvn package"
+
+[[project]]
+id = "swiftpm"
+name = "Swift Package"
+markers = ["Package.swift"]
+
+  [[project.artifact]]
+  target = ".build"
+  label = "SwiftPM build"
+  risk = "safe"
+  regen = "swift build"
+
+[[project]]
+id = "xcode"
+name = "Xcode"
+markers = ["*.xcodeproj", "*.xcworkspace"]
+
+  [[project.artifact]]
+  target = "build"
+  label = "Xcode build"
+  risk = "safe"
+  regen = "Build in Xcode"
+
+  [[project.artifact]]
+  target = "Pods"
+  label = "CocoaPods"
+  risk = "caution"
+  regen = "pod install"
+
+  [[project.artifact]]
+  target = "DerivedData"
+  label = "Local DerivedData"
+  risk = "safe"
+  regen = "Build in Xcode"
+
+[[project]]
+id = "python"
+name = "Python"
+markers = ["pyproject.toml", "setup.py", "requirements.txt", "Pipfile"]
+
+  [[project.artifact]]
+  target = ".venv"
+  label = "Virtualenv"
+  risk = "caution"
+  regen = "python -m venv .venv && pip install -r requirements.txt"
+
+  [[project.artifact]]
+  target = "venv"
+  label = "Virtualenv"
+  risk = "caution"
+  regen = "python -m venv venv && pip install -r requirements.txt"
+
+  [[project.artifact]]
+  target = ".tox"
+  label = "tox envs"
+  risk = "safe"
+  regen = "tox"
+
+  [[project.artifact]]
+  target = ".pytest_cache"
+  label = "pytest cache"
+  risk = "safe"
+  regen = "pytest"
+
+  [[project.artifact]]
+  target = ".mypy_cache"
+  label = "mypy cache"
+  risk = "safe"
+  regen = "mypy"
+
+  [[project.artifact]]
+  target = ".ruff_cache"
+  label = "ruff cache"
+  risk = "safe"
+  regen = "ruff"
+
+[[project]]
+id = "cmake"
+name = "CMake / CLion"
+markers = ["CMakeLists.txt"]
+
+  [[project.artifact]]
+  target = "cmake-build-debug"
+  label = "CLion debug build"
+  risk = "safe"
+  regen = "Rebuild in CLion"
+
+  [[project.artifact]]
+  target = "cmake-build-release"
+  label = "CLion release build"
+  risk = "safe"
+  regen = "Rebuild in CLion"
+
+  [[project.artifact]]
+  target = "build"
+  label = "CMake build dir"
+  risk = "caution"
+  regen = "cmake -B build && cmake --build build"
+
+[[project]]
+id = "dotnet"
+name = ".NET"
+markers = ["*.csproj", "*.fsproj", "*.sln"]
+
+  [[project.artifact]]
+  target = "obj"
+  label = "obj"
+  risk = "safe"
+  regen = "dotnet build"
+
+  [[project.artifact]]
+  target = "bin"
+  label = "bin"
+  risk = "caution"
+  regen = "dotnet build"
+
+[[project]]
+id = "unity"
+name = "Unity"
+markers = ["ProjectSettings/ProjectVersion.txt"]
+
+  [[project.artifact]]
+  target = "Library"
+  label = "Unity Library"
+  risk = "caution"
+  regen = "Re-import on next open (slow)"
+
+  [[project.artifact]]
+  target = "Temp"
+  label = "Unity Temp"
+  risk = "safe"
+  regen = "Recreated by Unity"
+
+  [[project.artifact]]
+  target = "Obj"
+  label = "Unity Obj"
+  risk = "safe"
+  regen = "Recreated by Unity"
+
+[[project]]
+id = "elixir"
+name = "Elixir"
+markers = ["mix.exs"]
+
+  [[project.artifact]]
+  target = "_build"
+  label = "Mix build"
+  risk = "safe"
+  regen = "mix compile"
+
+  [[project.artifact]]
+  target = "deps"
+  label = "Mix deps"
+  risk = "caution"
+  regen = "mix deps.get"
+
+[[project]]
+id = "haskell"
+name = "Haskell"
+markers = ["stack.yaml"]
+
+  [[project.artifact]]
+  target = ".stack-work"
+  label = "Stack work dir"
+  risk = "safe"
+  regen = "stack build"
+
+[[project]]
+id = "zig"
+name = "Zig"
+markers = ["build.zig"]
+
+  [[project.artifact]]
+  target = ".zig-cache"
+  label = "Zig cache"
+  risk = "safe"
+  regen = "zig build"
+
+  [[project.artifact]]
+  target = "zig-out"
+  label = "Zig output"
+  risk = "safe"
+  regen = "zig build"
+
+[[project]]
+id = "php"
+name = "PHP / Composer"
+markers = ["composer.json"]
+
+  [[project.artifact]]
+  target = "vendor"
+  label = "Composer vendor"
+  risk = "caution"
+  regen = "composer install"
+
+# Directories the project scan never descends into.
+# `name` = exact directory name, `suffix` = name ending, `contains` = the
+# directory holds this relative path (used to recognise SDK checkouts).
+
+[[skip]]
+name = ".git"
+reason = "Version control data"
+
+[[skip]]
+name = ".hg"
+reason = "Version control data"
+
+[[skip]]
+name = ".svn"
+reason = "Version control data"
+
+[[skip]]
+name = "node_modules"
+reason = "Dependency tree (only cleaned when owned by a package.json)"
+
+[[skip]]
+name = "__pycache__"
+reason = "Bytecode cache"
+
+[[skip]]
+name = ".Trash"
+reason = "Trash"
+
+[[skip]]
+suffix = ".app"
+reason = "Application bundle"
+
+[[skip]]
+suffix = ".photoslibrary"
+reason = "Photos library"
+
+[[skip]]
+suffix = ".xcarchive"
+reason = "Xcode archive"
+
+[[skip]]
+contains = "bin/flutter"
+reason = "Flutter SDK checkout"
+
+[[skip]]
+contains = "bin/dart"
+reason = "Dart SDK"
+
+[[skip]]
+contains = "platform-tools/adb"
+reason = "Android SDK"

@@ -1,0 +1,16 @@
+[package]
+name = "nkc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NKCleaner command-line interface."
+
+[[bin]]
+name = "nkc"
+path = "src/main.rs"
+
+[dependencies]
+nkc-core = { path = "../nkc-core" }
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true

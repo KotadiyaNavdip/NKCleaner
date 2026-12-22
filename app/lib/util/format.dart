@@ -1,0 +1,86 @@
+/// Decimal units, matching Finder and the CLI.
+String formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  if (bytes < 1000) return '$bytes B';
+  var v = bytes.toDouble();
+  var i = 0;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return '${v.toStringAsFixed(v >= 100 ? 0 : 1)} ${units[i]}';
+}
+
+/// Thousands separators: 12345 -> "12,345".
+String formatCount(int n) {
+  final s = n.abs().toString();
+  final b = StringBuffer(n < 0 ? '-' : '');
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+String formatAge(int? unixSeconds) {
+  if (unixSeconds == null) return 'unknown';
+  final then = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  final d = DateTime.now().difference(then);
+  if (d.inDays >= 365) return '${d.inDays ~/ 365}y ago';
+  if (d.inDays >= 30) return '${d.inDays ~/ 30}mo ago';
+  if (d.inDays >= 1) return '${d.inDays}d ago';
+  if (d.inHours >= 1) return '${d.inHours}h ago';
+  return 'just now';
+}
+
+String formatDateTime(int unixSeconds) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// Replace the home folder prefix with `~`.
+String shortPath(String path, String home) {
+  if (home.isNotEmpty && path.startsWith(home)) {
+    return '~${path.substring(home.length)}';
+  }
+  return path;
+}
+
+/// Path of [path] relative to [root], or [path] itself.
+String relativeTo(String path, String root) {
+  if (path.startsWith('$root/')) return path.substring(root.length + 1);
+  if (path.startsWith('$root\\')) return path.substring(root.length + 1);
+  return path;
+}
+
+const ecosystemNames = <String, String>{
+  'flutter': 'Flutter',
+  'node': 'Node.js',
+  'rust': 'Rust',
+  'gradle': 'Gradle',
+  'maven': 'Maven',
+  'swiftpm': 'SwiftPM',
+  'xcode': 'Xcode',
+  'python': 'Python',
+  'cmake': 'CMake',
+  'dotnet': '.NET',
+  'unity': 'Unity',
+  'elixir': 'Elixir',
+  'haskell': 'Haskell',
+  'zig': 'Zig',
+  'php': 'PHP',
+  'pub': 'Dart pub',
+  'npm': 'npm',
+  'yarn': 'Yarn',
+  'pnpm': 'pnpm',
+  'cargo': 'Cargo',
+  'cocoapods': 'CocoaPods',
+  'homebrew': 'Homebrew',
+  'jetbrains': 'JetBrains',
+  'go': 'Go',
+  'pip': 'pip',
+  'vscode': 'VS Code',
+};
+
+String ecosystemName(String id) => ecosystemNames[id] ?? id;
