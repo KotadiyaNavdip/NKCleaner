@@ -11,4 +11,4 @@ PRODUCT_NAME = NKCleaner
 PRODUCT_BUNDLE_IDENTIFIER = com.nkcleaner.app
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.nkcleaner. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Navdip Kotadiya. MIT License.
