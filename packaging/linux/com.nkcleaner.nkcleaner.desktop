@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NKCleaner
+GenericName=Developer Cleanup
+Comment=Find and clean build output and developer caches
+Exec=nkcleaner
+Icon=com.nkcleaner.nkcleaner
+Terminal=false
+Categories=Utility;Development;
+Keywords=disk;space;cache;clean;build;node_modules;
+StartupWMClass=com.nkcleaner.nkcleaner

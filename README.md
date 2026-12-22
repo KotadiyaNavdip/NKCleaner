@@ -1,7 +1,7 @@
 # NKCleaner
 
-A developer cleanup and storage tool for macOS and Windows, with Linux to follow.
-Windows support is new and has not been tested on a real Windows PC yet.
+A developer cleanup and storage tool for macOS, Windows and Ubuntu.
+Windows and Ubuntu support is new and has not been tested on a real PC yet.
 It finds development projects and their build output (Flutter `build/`,
 `node_modules`, Cargo `target/`, Gradle, Xcode and more) and developer caches
 (Xcode DerivedData, Gradle, pub, npm, Cargo, CocoaPods and others). It also
@@ -25,10 +25,13 @@ app/                    Flutter desktop app (macOS / Windows / Linux)
 docs/rules.md           how to write rules
 scripts/run-macos.sh    run the app with the toolchain it needs
 scripts/run-windows.ps1 the same on Windows
+scripts/run-linux.sh    the same on Ubuntu
 scripts/ci.sh           local CI (GitHub Actions is off); ci.ps1 on Windows
 scripts/package-windows.ps1  build the Windows zip and installer
 packaging/windows/      Inno Setup installer script
-scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
+scripts/package-linux.sh  build the Ubuntu .deb package
+packaging/linux/        menu entry and icons for the .deb
+scripts/make-icons.sh   rebuild the app icons from the SVG
 .githooks/pre-push      runs local CI before each push
 ```
 
@@ -39,7 +42,7 @@ scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
    `Cargo.toml`). Only that ecosystem's listed targets under the folder can be
    candidates. The walk never follows symlinks and never leaves the starting
    file system. It skips `~/Library` (on Windows: `AppData`, `scoop`, OneDrive
-   and system folders), dot-folders in your home folder, and SDK checkouts.
+   and system folders; on Ubuntu: `~/snap` and system folders), dot-folders in your home folder, and SDK checkouts.
 2. **Check.** It keeps a target if git tracks any file inside it, or if the
    project was changed in the last 7 days (you can change this).
 3. **Size.** It measures space used on disk. A hard-linked file is counted
@@ -52,7 +55,8 @@ scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
    Then it moves the item to the Trash or Recycle Bin (the default) or deletes
    it. Every action is added to
    `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
-   `%APPDATA%\NKCleaner\audit.jsonl`).
+   `%APPDATA%\NKCleaner\audit.jsonl`, Ubuntu:
+   `~/.local/share/NKCleaner/audit.jsonl`).
 
 See [docs/rules.md](docs/rules.md) for the rule format and the guard's limits.
 
@@ -92,6 +96,15 @@ settings, which Flutter plugins need. Then, in PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts\run-windows.ps1
 ```
 
+On Ubuntu 22.04 or later, install [Flutter](https://docs.flutter.dev/get-started),
+[rustup](https://rustup.rs) and the build tools:
+
+```sh
+sudo apt install git curl unzip xz-utils clang lld cmake ninja-build \
+  pkg-config libgtk-3-dev libstdc++-12-dev dpkg-dev xvfb
+./scripts/run-linux.sh
+```
+
 After you change `app/rust/src/api/*.rs`, regenerate the bindings:
 
 ```sh
@@ -121,18 +134,36 @@ administrator rights. Neither is code-signed yet, so SmartScreen shows a warning
 - Only your user folder is scanned by default. Add other places, such as
   `D:\code`, in Settings.
 
+### Ubuntu package
+
+```sh
+scripts/package-linux.sh
+sudo apt install ./dist/nkcleaner_*.deb                   # remove: sudo apt remove nkcleaner
+```
+
+The package runs on the Ubuntu release it was built on and newer ones, so build
+it on 22.04 to cover them all. It is for the processor type of the machine that
+built it (x64 or ARM).
+
+### Good to know on Ubuntu
+
+- Only your home folder is scanned by default. Add other drives in Settings.
+- The app never asks for administrator rights, so apt and Snap system caches
+  are not covered.
+- A folder with another file system mounted inside it is never cleaned.
+
 ## Tests and CI
 
 CI runs locally. GitHub Actions is turned off for this repo.
 
 ```sh
 scripts/ci.sh                  # format, clippy, tests for engine and app (~1 min)
-scripts/ci.sh --integration    # also the macOS integration tests
+scripts/ci.sh --integration    # also the app's integration tests (macOS, Ubuntu)
 ```
 
 On Windows, use `scripts\ci.ps1` and `scripts\ci.ps1 -Integration`. On a Mac,
-`ci.sh` also lints the engine for Windows if the
-`x86_64-pc-windows-msvc` rustup target is installed. That finds compile errors,
+`ci.sh` also lints the engine for Windows and Linux if the rustup targets
+`x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu` are installed. That finds compile errors,
 not wrong behaviour.
 
 A pre-push hook runs `scripts/ci.sh` before every push. Turn it on once per
@@ -159,5 +190,6 @@ Milestone 1 (dev cleanup) is in place. Still to do:
 - The busy-file check (`lsof` or Restart Manager) is not implemented.
 - Docker is not covered.
 - Milestone 2: full-disk analyzer (treemap, large files, duplicates).
-- Milestone 3: scheduled scans, menu-bar icon, Linux packaging.
+- Milestone 3: scheduled scans, menu-bar icon.
+- Ubuntu: test on a real PC.
 - Windows: test on a real PC, sign the installer, ARM64 build.

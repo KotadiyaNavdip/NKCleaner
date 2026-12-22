@@ -309,3 +309,56 @@ os = ["windows"]
 paths = ["{local}/Composer/files", "{local}/Composer/repo", "{local}/Composer/vcs"]
 risk = "caution"
 regen = "Re-downloaded on next composer install"
+
+[[cache]]
+id = "vscode.cache.linux"
+name = "VS Code caches"
+os = ["linux"]
+paths = [
+  "{config}/Code/Cache",
+  "{config}/Code/CachedData",
+  "{config}/Code/CachedExtensionVSIXs",
+]
+risk = "safe"
+regen = "Recreated by VS Code; close VS Code first"
+
+[[cache]]
+id = "nuget.packages.linux"
+name = "NuGet packages"
+os = ["linux"]
+paths = ["~/.nuget/packages"]
+risk = "caution"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "nuget.http.linux"
+name = "NuGet download cache"
+os = ["linux"]
+paths = ["{local}/NuGet/v3-cache", "{local}/NuGet/http-cache"]
+risk = "safe"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "composer.cache.linux"
+name = "Composer cache"
+os = ["linux"]
+paths = ["{cache}/composer/files", "{cache}/composer/repo", "{cache}/composer/vcs"]
+risk = "caution"
+regen = "Re-downloaded on next composer install"
+
+[[cache]]
+id = "vcpkg.archives.linux"
+name = "vcpkg binary cache"
+os = ["linux"]
+paths = ["{cache}/vcpkg/archives"]
+risk = "caution"
+regen = "Libraries are built again on next vcpkg install"
+
+[[cache]]
+id = "ccache.cache"
+name = "ccache"
+os = ["linux"]
+# Not ~/.ccache: older versions also keep their settings there.
+paths = ["{cache}/ccache"]
+risk = "safe"
+regen = "Refilled as C and C++ code is compiled"

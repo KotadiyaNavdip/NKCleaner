@@ -61,6 +61,16 @@ impl BaseDirs {
         }
     }
 
+    /// For tests: everything rooted under one directory, laid out like Linux.
+    pub fn rooted_at_linux(home: &Path) -> Self {
+        Self {
+            home: home.to_path_buf(),
+            cache: home.join(".cache"),
+            local: home.join(".local/share"),
+            config: home.join(".config"),
+        }
+    }
+
     /// Expand `~`, `{cache}`, `{local}` and `{config}` at the start of a template.
     pub fn expand(&self, template: &str) -> PathBuf {
         let (base, rest) = if let Some(r) = template.strip_prefix("~") {

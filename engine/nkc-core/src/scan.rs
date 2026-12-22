@@ -48,6 +48,9 @@ impl ScanConfig {
             let mut v = vec![home.join("AppData"), home.join("scoop")];
             v.extend(cloud_folders(home));
             v
+        } else if cfg!(target_os = "linux") {
+            // Data of installed Snap apps.
+            vec![home.join("snap")]
         } else {
             vec![
                 home.join("Library"),
@@ -141,10 +144,10 @@ pub fn scan(
 ) -> ScanReport {
     let start = Instant::now();
     let mut excludes = cfg.excludes.clone();
-    if cfg!(windows) {
+    if cfg!(not(target_os = "macos")) {
         // The guard refuses everything in these, so do not walk them even
         // when a whole drive is scanned.
-        excludes.extend(system_locations());
+        excludes.extend(system_locations(&base.home));
         excludes.extend(cloud_folders(&base.home));
     }
     let w = Walker {

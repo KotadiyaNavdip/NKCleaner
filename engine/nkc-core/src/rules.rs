@@ -124,6 +124,8 @@ pub struct SkipRule {
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
+    pub prefix: Option<String>,
+    #[serde(default)]
     pub suffix: Option<String>,
     #[serde(default)]
     pub contains: Option<String>,
@@ -305,6 +307,7 @@ impl RuleSet {
     pub fn should_skip(&self, dir: &Path, name: &str) -> bool {
         self.skips.iter().any(|s| {
             s.name.as_deref().is_some_and(|n| n == name)
+                || s.prefix.as_deref().is_some_and(|x| name.starts_with(x))
                 || s.suffix.as_deref().is_some_and(|x| name.ends_with(x))
                 || s.contains.as_deref().is_some_and(|c| dir.join(c).exists())
         })
@@ -441,51 +444,88 @@ mod tests {
         assert!(!marker_matches(".xcodeproj", d, &names));
     }
 
-    /// Every folder a rule can clean on Windows, in a made-up Windows home.
-    /// Runs on every OS, so a dangerous rule fails before it reaches Windows.
-    #[test]
-    fn windows_cache_rules_pass_the_guard_and_spare_installed_programs() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = crate::paths::canonical(tmp.path()).unwrap().join("home");
-        let base = BaseDirs::rooted_at_windows(&home);
-        let local = home.join("AppData/Local");
-        let installed = [
-            local.join("Yarn/Data/global/node_modules"),
-            local.join("JetBrains/Toolbox/apps/IDEA"),
-            local.join("Programs/Antigravity"),
-            local.join("Antigravity IDE/bin"),
-            local.join("pnpm/global"),
-            home.join("scoop/apps/git"),
-            home.join("AppData/Roaming/Code/User"),
-            home.join("AppData/Roaming/Claude/config"),
-            local.join("Packages/Claude_x/LocalCache"),
-        ];
-        for d in &installed {
+    /// Every folder a rule can clean on `os`, in a made-up home folder, must
+    /// pass the guard and hold none of the `installed` folders. Runs on every
+    /// OS, so a dangerous rule fails before it reaches the one it is for.
+    fn check_rules_spare(os: &str, base: &BaseDirs, installed: &[PathBuf]) {
+        for d in installed {
             std::fs::create_dir_all(d).unwrap();
         }
         let rules = RuleSet::builtin();
-        let on_windows: Vec<&CacheRule> = rules
+        let on_os: Vec<&CacheRule> = rules
             .caches
             .iter()
-            .filter(|c| c.os.is_empty() || c.os.iter().any(|o| o == "windows"))
+            .filter(|c| c.os.is_empty() || c.os.iter().any(|o| o == os))
             .collect();
-        assert!(on_windows.len() > 20);
-        for c in &on_windows {
+        assert!(on_os.len() > 20);
+        for c in &on_os {
             for t in &c.paths {
                 std::fs::create_dir_all(base.expand(&t.replace('*', "2026.1"))).unwrap();
             }
         }
-        let guard = crate::guard::Guard::new(&home);
-        for c in &on_windows {
-            let found = c.resolve(&base);
+        let guard = crate::guard::Guard::new(&base.home);
+        for c in &on_os {
+            let found = c.resolve(base);
             assert!(!found.is_empty(), "{} resolves to nothing", c.id);
             for p in found {
                 assert_eq!(guard.check(&p, None).err(), None, "{}: {p:?}", c.id);
-                for keep in &installed {
+                for keep in installed {
                     assert!(!keep.starts_with(&p), "{} would remove {keep:?}", c.id);
                 }
             }
         }
+    }
+
+    #[test]
+    fn windows_cache_rules_pass_the_guard_and_spare_installed_programs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = crate::paths::canonical(tmp.path()).unwrap().join("home");
+        let local = home.join("AppData/Local");
+        check_rules_spare(
+            "windows",
+            &BaseDirs::rooted_at_windows(&home),
+            &[
+                local.join("Yarn/Data/global/node_modules"),
+                local.join("JetBrains/Toolbox/apps/IDEA"),
+                local.join("Programs/Antigravity"),
+                local.join("Antigravity IDE/bin"),
+                local.join("pnpm/global"),
+                home.join("scoop/apps/git"),
+                home.join("AppData/Roaming/Code/User"),
+                home.join("AppData/Roaming/Claude/config"),
+                local.join("Packages/Claude_x/LocalCache"),
+            ],
+        );
+    }
+
+    #[test]
+    fn linux_cache_rules_pass_the_guard_and_spare_installed_programs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = crate::paths::canonical(tmp.path()).unwrap().join("home");
+        check_rules_spare(
+            "linux",
+            &BaseDirs::rooted_at_linux(&home),
+            &[
+                home.join(".local/share/JetBrains/Toolbox/apps/idea"),
+                home.join(".local/share/pnpm/global"),
+                home.join(".local/bin"),
+                home.join(".config/Code/User"),
+                home.join(".config/Cursor/User"),
+                home.join(".config/Claude/config"),
+                home.join(".config/JetBrains/IntelliJIdea2026.1"),
+                home.join(".cargo/bin"),
+                home.join(".npm/_logs"),
+                home.join("snap/code/current"),
+            ],
+        );
+    }
+
+    #[test]
+    fn skips_by_prefix() {
+        let r = RuleSet::builtin();
+        let skipped = |name: &str| r.should_skip(&Path::new("/nonexistent").join(name), name);
+        assert!(skipped(".Trash-1000"));
+        assert!(!skipped("Trash-can-app"));
     }
 
     #[test]

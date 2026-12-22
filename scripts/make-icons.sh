@@ -7,13 +7,14 @@
 # gradients and filters wrong) and ImageMagick 7 (`magick`).
 #
 # macOS gets the full 1024 canvas, which keeps Apple's icon margin and shadow.
-# Windows gets the tile alone, cropped to its edges and without the shadow.
+# Windows and Linux get the tile alone, cropped to its edges and without the shadow.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SVG="$ROOT/app/assets/icon/app_icon.svg"
 MAC="$ROOT/app/macos/Runner/Assets.xcassets/AppIcon.appiconset"
 ICO="$ROOT/app/windows/runner/resources/app_icon.ico"
+LINUX="$ROOT/packaging/linux/icons"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 
 TMP="$(mktemp -d)"
@@ -39,4 +40,11 @@ render "$TMP/win.svg" "$TMP/win.png"
 magick "$TMP/win.png" -filter Lanczos \
   -define icon:auto-resize=256,128,64,48,32,24,16 "$ICO"
 
-echo "Icons written to $MAC and $ICO"
+# Linux: the same tile, one PNG per size for the icon theme.
+mkdir -p "$LINUX"
+for size in 16 24 32 48 64 128 256 512; do
+  magick "$TMP/win.png" -filter Lanczos -resize "${size}x${size}" \
+    -strip "PNG32:$LINUX/$size.png"
+done
+
+echo "Icons written to $MAC, $ICO and $LINUX"

@@ -357,7 +357,7 @@ markers = ["composer.json"]
   regen = "composer install"
 
 # Directories the project scan never descends into.
-# `name` = exact directory name, `suffix` = name ending, `contains` = the
+# `name` = exact directory name, `prefix` / `suffix` = name start / ending, `contains` = the
 # directory holds this relative path (used to recognise SDK checkouts).
 
 [[skip]]
@@ -383,6 +383,10 @@ reason = "Bytecode cache"
 [[skip]]
 name = ".Trash"
 reason = "Trash"
+
+[[skip]]
+prefix = ".Trash-"
+reason = "Linux trash folder on another drive"
 
 [[skip]]
 name = "$RECYCLE.BIN"

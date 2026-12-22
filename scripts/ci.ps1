@@ -21,6 +21,7 @@ function Step($name, $dir, [scriptblock]$command) {
 Step 'engine: format' 'engine' { cargo fmt --check }
 Step 'engine: clippy' 'engine' { cargo clippy --all-targets --quiet '--' -D warnings }
 Step 'engine: tests' 'engine' { cargo test --quiet }
+Step 'app: Rust bridge tests' 'app\rust' { cargo test --quiet }
 Step 'app: format' 'app' { dart format --output=none --set-exit-if-changed lib test integration_test }
 Step 'app: analyze' 'app' { flutter analyze }
 Step 'app: tests' 'app' { flutter test }

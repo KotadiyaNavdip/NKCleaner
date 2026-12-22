@@ -19,6 +19,8 @@ pub enum GuardError {
     NotDirectory,
     #[error("path is a mount point or volume root")]
     MountPoint,
+    #[error("another file system is mounted inside it, at {0}")]
+    ContainsMount(String),
     #[error("path is too close to the file-system root")]
     TooShallow,
     #[error("path is a protected folder: {0}")]
@@ -107,6 +109,13 @@ impl Guard {
             "AppData/Roaming/Code",
             ".nuget",
             "scoop",
+            // The same on Linux.
+            ".config/Code",
+            ".local/share/NuGet",
+            ".local/share/pnpm",
+            ".cache/Google",
+            ".cache/composer",
+            ".cache/vcpkg",
             // AI tool folders: their contents may be cleaned, never the folder.
             ".claude",
             ".codex",
@@ -129,6 +138,11 @@ impl Guard {
             "AppData/Roaming/Antigravity IDE",
             "AppData/Roaming/Cursor",
             "AppData/Roaming/Windsurf",
+            ".config/Claude",
+            ".config/Antigravity",
+            ".config/Antigravity IDE",
+            ".config/Cursor",
+            ".config/Windsurf",
         ] {
             exact.push(h(p));
         }
@@ -175,8 +189,23 @@ impl Guard {
             h("AppData/Roaming/Microsoft"),
             h("AppData/Local/JetBrains/Toolbox"),
             h("AppData/Local/Yarn/Data"),
+            // Linux: Snap and Flatpak app data, installed programs, passwords,
+            // browser and mail profiles, and the Trash.
+            h("snap"),
+            h(".var/app"),
+            h(".local/bin"),
+            h(".local/share/Trash"),
+            h(".local/share/applications"),
+            h(".local/share/flatpak"),
+            h(".local/share/keyrings"),
+            h(".local/share/JetBrains/Toolbox"),
+            h(".mozilla"),
+            h(".thunderbird"),
+            h(".config/mozilla"),
+            h(".config/google-chrome"),
+            h(".config/chromium"),
         ];
-        areas.extend(system_locations());
+        areas.extend(system_locations(&home));
         areas.extend(cloud_folders(&home));
         // The real folders behind any of these that are symlinks or junctions.
         for list in [&mut exact, &mut areas] {
@@ -213,6 +242,9 @@ impl Guard {
         }
         if is_mount_point(&canon) {
             return Err(GuardError::MountPoint);
+        }
+        if let Some(m) = mount_inside(&canon) {
+            return Err(GuardError::ContainsMount(m.display().to_string()));
         }
         let depth = canon
             .components()
@@ -259,7 +291,8 @@ impl Guard {
 }
 
 /// Folders that belong to the operating system or to installed programs.
-pub fn system_locations() -> Vec<PathBuf> {
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+pub fn system_locations(home: &Path) -> Vec<PathBuf> {
     #[cfg(windows)]
     {
         // Windows may be installed on a drive other than C:. The usual paths
@@ -285,7 +318,41 @@ pub fn system_locations() -> Vec<PathBuf> {
         );
         out
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let mut out: Vec<PathBuf> = [
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/etc",
+            "/opt",
+            "/boot",
+            "/lib",
+            "/lib32",
+            "/lib64",
+            "/libx32",
+            "/proc",
+            "/sys",
+            "/dev",
+            "/run",
+            "/srv",
+            "/snap",
+            "/nix",
+            "/var/cache",
+            "/var/lib",
+            "/var/log",
+            "/var/snap",
+            "/var/spool",
+        ]
+        .map(PathBuf::from)
+        .to_vec();
+        // The home folder of an administrator, unless that is who is running.
+        if home != Path::new("/root") {
+            out.push(PathBuf::from("/root"));
+        }
+        out
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     [
         "/System",
         "/Library",
@@ -297,13 +364,7 @@ pub fn system_locations() -> Vec<PathBuf> {
         "/opt",
         "/private/etc",
         "/private/var/db",
-        "/boot",
-        "/lib",
-        "/lib64",
-        "/proc",
-        "/sys",
         "/dev",
-        "/snap",
         "/var/lib",
         "/var/log",
     ]
@@ -377,6 +438,52 @@ pub fn is_mount_point(p: &Path) -> bool {
         (Ok(a), Ok(b)) => a.dev() != b.dev(),
         _ => true,
     }
+}
+
+/// The first mount point at or below `canon`, if any. Comparing device numbers
+/// does not find bind mounts, which can show a folder of the same disk; what is
+/// behind one must never be deleted along with the folder it is mounted in.
+#[cfg(target_os = "linux")]
+fn mount_inside(canon: &Path) -> Option<PathBuf> {
+    let info = std::fs::read("/proc/self/mountinfo").ok()?;
+    first_mount_within(&info, canon)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mount_inside(_canon: &Path) -> Option<PathBuf> {
+    None
+}
+
+/// Search the text of `/proc/self/mountinfo`, whose fifth field is the mount
+/// point, with spaces and other special characters written as `\040`.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn first_mount_within(mountinfo: &[u8], dir: &Path) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    mountinfo
+        .split(|b| *b == b'\n')
+        .filter_map(|line| line.split(|b| *b == b' ').nth(4))
+        .map(|field| PathBuf::from(std::ffi::OsString::from_vec(unescape_octal(field))))
+        .find(|m| m.starts_with(dir))
+}
+
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn unescape_octal(field: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(field.len());
+    let mut i = 0;
+    while i < field.len() {
+        let code = field.get(i + 1..i + 4).filter(|_| field[i] == b'\\');
+        match code.and_then(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 8).ok()) {
+            Some(byte) => {
+                out.push(byte);
+                i += 4;
+            }
+            None => {
+                out.push(field[i]);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 #[cfg(not(unix))]
@@ -585,5 +692,77 @@ mod tests {
             Err(GuardError::Symlink)
         );
         assert!(!crate::paths::is_real_dir(&link));
+    }
+
+    #[test]
+    fn protects_linux_app_folders_but_not_their_caches() {
+        let (_t, g, home) = setup();
+        for p in [".config/Code", ".config/Claude", ".local/share/pnpm"] {
+            let d = home.join(p);
+            fs::create_dir_all(&d).unwrap();
+            assert!(
+                matches!(g.check(&d, None), Err(GuardError::Protected(_))),
+                "{p:?} must be protected"
+            );
+        }
+        for p in [
+            "snap/firefox/common",
+            ".var/app/org.gimp.GIMP/cache",
+            ".local/share/Trash/files/build",
+            ".local/share/keyrings/x",
+            ".local/share/JetBrains/Toolbox/apps",
+            ".mozilla/firefox",
+            ".config/google-chrome/Default",
+        ] {
+            let d = home.join(p);
+            fs::create_dir_all(&d).unwrap();
+            assert!(
+                matches!(g.check(&d, None), Err(GuardError::ProtectedArea(_))),
+                "{p:?} must be rejected"
+            );
+        }
+        for p in [".config/Code/Cache", ".local/share/pnpm/store"] {
+            let d = home.join(p);
+            fs::create_dir_all(&d).unwrap();
+            assert!(g.check(&d, None).is_ok(), "{p:?} must be allowed");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_mounts_at_or_below_a_folder() {
+        let info = b"22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n\
+            40 22 8:2 /srv/data /home/a/app/build/data rw - ext4 /dev/sda2 rw\n\
+            41 22 0:50 / /home/a/my\\040app/node_modules rw - tmpfs tmpfs rw\n\
+            garbage\n";
+        let find = |p: &str| first_mount_within(info, Path::new(p));
+        // A bind mount of the same disk, below the folder.
+        assert_eq!(
+            find("/home/a/app/build"),
+            Some(PathBuf::from("/home/a/app/build/data"))
+        );
+        // The folder itself, with a space in its path.
+        assert_eq!(
+            find("/home/a/my app/node_modules"),
+            Some(PathBuf::from("/home/a/my app/node_modules"))
+        );
+        assert_eq!(find("/home/a/app/build/data/x"), None);
+        assert_eq!(find("/home/a/app/buil"), None);
+        assert_eq!(unescape_octal(br"a\134b\0"), br"a\b\0");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rejects_linux_system_folders() {
+        let (_t, g, _home) = setup();
+        for p in ["/usr/share/doc", "/var/lib/dpkg", "/etc/apt/sources.list.d"] {
+            if Path::new(p).is_dir() {
+                let e = g.check(Path::new(p), None);
+                assert!(matches!(e, Err(GuardError::ProtectedArea(_))), "{p}: {e:?}");
+            }
+        }
+        // Always a mount point, whatever the file system.
+        assert!(g.check(Path::new("/proc"), None).is_err());
+        assert!(mount_inside(Path::new("/")).is_some());
     }
 }
