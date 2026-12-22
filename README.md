@@ -9,6 +9,32 @@ shows how much disk AI tools use (Claude Code, Claude, Antigravity, ChatGPT,
 Codex, Gemini, Cursor and others) and which of their caches can be cleaned. It
 shows how much space you can get back before anything is removed.
 
+## Download
+
+Get the file for your system from the
+[Releases page](https://github.com/KotadiyaNavdip/NKCleaner/releases). You don't
+need Flutter, Rust or this source code to use it.
+
+| System | File |
+|---|---|
+| macOS 12 or later (Apple silicon and Intel) | `NKCleaner-<version>-macos.dmg` |
+| Windows 10 or 11 (x64) | `NKCleaner-<version>-windows-x64-setup.exe`, or the `.zip` to run it without installing |
+| Ubuntu | `nkcleaner_<version>_amd64.deb` (`arm64` for ARM) |
+
+The apps are not signed with a paid certificate yet, so macOS and Windows warn
+you the first time:
+
+- **macOS:** open the `.dmg`, drag NKCleaner to Applications and open it. When
+  macOS blocks it, click Done, go to System Settings > Privacy & Security,
+  scroll down and click Open Anyway. If you gave NKCleaner Full Disk Access,
+  you may have to give it again after each update.
+- **Windows:** if SmartScreen appears, click More info, then Run anyway. To use
+  the `.zip`, extract all of it first, then open `nkcleaner.exe`.
+- **Ubuntu:** in the folder you downloaded it to, run
+  `sudo apt install ./nkcleaner_*.deb`, then open NKCleaner from the app menu.
+
+There are no automatic updates. To update, download and install the new version.
+
 ## Layout
 
 ```
@@ -27,10 +53,14 @@ scripts/run-macos.sh    run the app with the toolchain it needs
 scripts/run-windows.ps1 the same on Windows
 scripts/run-linux.sh    the same on Ubuntu
 scripts/ci.sh           local CI (GitHub Actions is off); ci.ps1 on Windows
+scripts/package-macos.sh  build the macOS .dmg
 scripts/package-windows.ps1  build the Windows zip and installer
 packaging/windows/      Inno Setup installer script
 scripts/package-linux.sh  build the Ubuntu .deb package
 packaging/linux/        menu entry and icons for the .deb
+scripts/release.sh      test, build and upload to a draft release;
+                        release.ps1 on Windows
+packaging/release-notes.md  text of a new release
 scripts/make-icons.sh   rebuild the app icons from the SVG
 .githooks/pre-push      runs local CI before each push
 ```
@@ -116,6 +146,15 @@ ID signing plus notarization. If it has Full Disk Access it can measure every
 cache. The dashboard shows a banner with a link to the setting when access is
 missing.
 
+### macOS package
+
+```sh
+scripts/package-macos.sh
+```
+
+This writes a `.dmg` for Apple silicon and Intel Macs to `dist/`. It is not
+notarized yet, so macOS blocks it until the user allows it.
+
 ### Windows packages
 
 ```powershell
@@ -151,6 +190,30 @@ built it (x64 or ARM).
 - The app never asks for administrator rights, so apt and Snap system caches
   are not covered.
 - A folder with another file system mounted inside it is never cleaned.
+
+## Making a release
+
+Each system's file has to be built on that system. The release scripts run all
+the tests, build the file and upload it to a draft release on GitHub. If a test
+fails, nothing is uploaded.
+
+1. Raise `version` in `app/pubspec.yaml` and merge it to `main`. Skip this for
+   the first release.
+2. On a Mac, a Windows PC and an Ubuntu machine, check out the same commit of
+   `main` and run the script. The first run creates the draft, so wait for one
+   to finish before you start the next.
+
+   ```sh
+   scripts/release.sh                                             # macOS, Ubuntu
+   powershell -ExecutionPolicy Bypass -File scripts\release.ps1   # Windows
+   ```
+
+3. Download the files from the draft, try each one, then publish the draft on
+   GitHub. New releases are marked as pre-release; clear that box when all
+   three systems are well tested.
+
+You need the [GitHub CLI](https://cli.github.com), signed in to an account that
+can write to this repo.
 
 ## Tests and CI
 
@@ -191,5 +254,6 @@ Milestone 1 (dev cleanup) is in place. Still to do:
 - Docker is not covered.
 - Milestone 2: full-disk analyzer (treemap, large files, duplicates).
 - Milestone 3: scheduled scans, menu-bar icon.
+- macOS: sign with a Developer ID and notarize.
 - Ubuntu: test on a real PC.
 - Windows: test on a real PC, sign the installer, ARM64 build.
