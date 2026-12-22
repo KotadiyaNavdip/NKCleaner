@@ -257,3 +257,7 @@ Milestone 1 (dev cleanup) is in place. Still to do:
 - macOS: sign with a Developer ID and notarize.
 - Ubuntu: test on a real PC.
 - Windows: test on a real PC, sign the installer, ARM64 build.
+
+## License
+
+NKCleaner is available under the [MIT License](LICENSE).
