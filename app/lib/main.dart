@@ -12,6 +12,7 @@ import 'src/rust/frb_generated.dart';
 import 'state/app_state.dart';
 import 'theme/onyx.dart';
 import 'util/format.dart';
+import 'util/platform.dart';
 import 'widgets/common.dart';
 
 Future<void> main() async {
@@ -196,7 +197,7 @@ class _Sidebar extends StatelessWidget {
               onTap: () => state.go(p.$1),
             ),
           const Spacer(),
-          const _AccessCard(),
+          if (isMacOS) const _AccessCard(),
         ],
       ),
     );

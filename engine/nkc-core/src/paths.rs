@@ -17,8 +17,13 @@ pub fn current_os() -> &'static str {
 #[derive(Debug, Clone)]
 pub struct BaseDirs {
     pub home: PathBuf,
+    /// Per-user cache folder (Windows: `%LOCALAPPDATA%`).
     pub cache: PathBuf,
+    /// Per-user local data folder (Windows: `%LOCALAPPDATA%`).
     pub local: PathBuf,
+    /// Per-user app config folder, where Electron apps keep their data
+    /// (Windows: `%APPDATA%`, macOS: `~/Library/Application Support`).
+    pub config: PathBuf,
 }
 
 impl BaseDirs {
@@ -26,7 +31,13 @@ impl BaseDirs {
         let home = dirs::home_dir()?;
         let cache = dirs::cache_dir().unwrap_or_else(|| home.join(".cache"));
         let local = dirs::data_local_dir().unwrap_or_else(|| home.join(".local/share"));
-        Some(Self { home, cache, local })
+        let config = dirs::config_dir().unwrap_or_else(|| home.join(".config"));
+        Some(Self {
+            home,
+            cache,
+            local,
+            config,
+        })
     }
 
     /// For tests: everything rooted under one directory, laid out like macOS.
@@ -35,10 +46,22 @@ impl BaseDirs {
             home: home.to_path_buf(),
             cache: home.join("Library/Caches"),
             local: home.join("Library/Application Support"),
+            config: home.join("Library/Application Support"),
         }
     }
 
-    /// Expand `~`, `{cache}` and `{local}` at the start of a template.
+    /// For tests: everything rooted under one directory, laid out like Windows.
+    pub fn rooted_at_windows(home: &Path) -> Self {
+        let local = home.join("AppData").join("Local");
+        Self {
+            home: home.to_path_buf(),
+            cache: local.clone(),
+            local,
+            config: home.join("AppData").join("Roaming"),
+        }
+    }
+
+    /// Expand `~`, `{cache}`, `{local}` and `{config}` at the start of a template.
     pub fn expand(&self, template: &str) -> PathBuf {
         let (base, rest) = if let Some(r) = template.strip_prefix("~") {
             (&self.home, r)
@@ -46,6 +69,8 @@ impl BaseDirs {
             (&self.cache, r)
         } else if let Some(r) = template.strip_prefix("{local}") {
             (&self.local, r)
+        } else if let Some(r) = template.strip_prefix("{config}") {
+            (&self.config, r)
         } else {
             return PathBuf::from(template);
         };
@@ -93,7 +118,59 @@ impl BaseDirs {
     }
 }
 
-/// True for an existing directory that is not itself a symlink.
+/// The real location of `p`, with symlinks resolved and the on-disk letter
+/// case. On Windows this is a plain `C:\...` path where possible, not the
+/// `\\?\C:\...` form of `std::fs::canonicalize`, which compares unequal to
+/// ordinary paths and which git and Explorer do not accept.
+///
+/// Every path comparison in the engine must go through this.
+pub fn canonical(p: &Path) -> std::io::Result<PathBuf> {
+    dunce::canonicalize(p)
+}
+
+/// [`canonical`], or `p` itself if it does not exist.
+pub(crate) fn canonical_or_same(p: &Path) -> PathBuf {
+    canonical(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// `p` in the form used for comparisons: lower-case on Windows, whose file
+/// systems ignore case, and unchanged elsewhere.
+fn compare_key(p: &Path) -> PathBuf {
+    if cfg!(windows) {
+        // Drop the verbatim prefix `canonical` keeps for very long paths, so
+        // those still match the plain form of their parents.
+        let s = p.to_string_lossy().to_lowercase();
+        PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s))
+    } else {
+        p.to_path_buf()
+    }
+}
+
+/// Do two canonical paths name the same location?
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
+    compare_key(a) == compare_key(b)
+}
+
+/// Is canonical path `p` equal to or below `base`?
+pub(crate) fn is_within(p: &Path, base: &Path) -> bool {
+    compare_key(p).starts_with(compare_key(base))
+}
+
+/// Start a program without flashing a console window on Windows.
+pub(crate) fn background_command(prog: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(prog);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
+/// True for an existing directory that is not itself a symlink. (On Windows,
+/// junctions and folders used as mount points count as symlinks.)
 pub fn is_real_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p)
         .map(|m| m.file_type().is_dir())

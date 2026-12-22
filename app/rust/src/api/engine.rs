@@ -435,7 +435,14 @@ pub fn reveal_path(path: String) {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg("-R").arg(&p).status();
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).status();
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer parses its own command line and wants quotes around the
+        // path only, not around the whole argument as `arg` would add.
+        let _ = std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", p.display()))
+            .status();
+    }
     #[cfg(target_os = "linux")]
     let _ = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).status();
 }

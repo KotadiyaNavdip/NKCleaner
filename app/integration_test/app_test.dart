@@ -24,6 +24,13 @@ Future<void> pumpUntil(
   await tester.pump(const Duration(milliseconds: 150));
 }
 
+/// The Scan button can be below the fold in a small window.
+Future<void> tapScan(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Scan'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Scan'));
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => RustLib.init());
@@ -46,7 +53,8 @@ void main() {
     final root = Directory.systemTemp
         .createTempSync('nkc_it_')
         .resolveSymbolicLinksSync();
-    final app = Directory('$root/demo_app')..createSync();
+    final sep = Platform.pathSeparator;
+    final app = Directory('$root${sep}demo_app')..createSync();
     File('${app.path}/pubspec.yaml').writeAsStringSync('name: demo_app');
     File('${app.path}/build/app.dill')
       ..createSync(recursive: true)
@@ -55,10 +63,6 @@ void main() {
     for (final e in app.listSync()) {
       if (e is File) e.setLastModifiedSync(old);
     }
-    // Directory mtimes cannot be set from dart:io; use touch.
-    await tester.runAsync(
-      () => Process.run('touch', ['-t', '202601010000', '${app.path}/build']),
-    );
 
     final state = AppState();
     state.updateOptions(
@@ -67,10 +71,10 @@ void main() {
     await tester.pumpWidget(NKCleanerApp(state: state));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Scan'));
+    await tapScan(tester);
     await pumpUntil(tester, () => state.summary != null);
 
-    final buildPath = '${app.path}/build';
+    final buildPath = '${app.path}${sep}build';
     expect(state.candidates.keys, contains(buildPath));
     expect(
       state.selected,
@@ -105,7 +109,7 @@ void main() {
     await tester.pumpWidget(NKCleanerApp(state: state));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Scan'));
+    await tapScan(tester);
     await pumpUntil(
       tester,
       () => state.summary != null,

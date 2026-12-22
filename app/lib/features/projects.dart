@@ -224,7 +224,7 @@ class _ProjectCard extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  project?.name ?? root.split('/').last,
+                  project?.name ?? baseName(root),
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,

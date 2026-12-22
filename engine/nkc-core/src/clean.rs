@@ -8,12 +8,12 @@
 
 use crate::guard::Guard;
 use crate::model::{BlockReason, Candidate, CandidateKind};
-use crate::paths::{is_real_dir, now_unix, BaseDirs};
+use crate::paths::{background_command, is_real_dir, now_unix, BaseDirs};
 use crate::rules::RuleSet;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,7 +226,7 @@ impl Cleaner<'_> {
             },
             CleanMode::Delete => match std::fs::remove_dir_all(&c.path) {
                 Ok(()) => Outcome::Deleted,
-                Err(e) => Outcome::Failed(e.to_string()),
+                Err(e) => Outcome::Failed(delete_error(&e)),
             },
         }
     }
@@ -236,7 +236,11 @@ fn run_command(cmd: &[String]) -> Outcome {
     let Some((prog, args)) = cmd.split_first() else {
         return Outcome::Failed("empty command".into());
     };
-    match Command::new(prog).args(args).stdin(Stdio::null()).output() {
+    match background_command(prog)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+    {
         Ok(o) if o.status.success() => Outcome::CommandRan,
         Ok(o) => Outcome::Failed(format!(
             "{prog} exited with {}: {}",
@@ -254,14 +258,57 @@ fn move_to_trash(p: &Path) -> Result<(), String> {
         let mut ctx = trash::TrashContext::default();
         // NSFileManager: no Finder automation permission prompt.
         ctx.set_delete_method(DeleteMethod::NsFileManager);
-        ctx.delete(p).map_err(|e| e.to_string())?;
+        ctx.delete(p).map_err(trash_error)?;
     }
     #[cfg(not(target_os = "macos"))]
-    trash::delete(p).map_err(|e| e.to_string())?;
+    trash::delete(p).map_err(trash_error)?;
     if is_real_dir(p) {
         return Err("still present after moving to Trash".into());
     }
     Ok(())
+}
+
+const IN_USE: &str = "in use by another program; close it and try again";
+const ACCESS_DENIED: &str = "access denied; it may be in use by another program";
+
+fn delete_error(e: &std::io::Error) -> String {
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION. Windows does not remove
+    // a file another program has open, so this is common there.
+    // ERROR_ACCESS_DENIED also means a program in the folder is running.
+    let why = match e.raw_os_error() {
+        Some(32 | 33) if cfg!(windows) => IN_USE,
+        Some(5) if cfg!(windows) => ACCESS_DENIED,
+        _ => return e.to_string(),
+    };
+    format!("{why} (some of the folder may already be removed)")
+}
+
+fn trash_error(e: trash::Error) -> String {
+    match e {
+        trash::Error::Os { code, description } if cfg!(windows) => {
+            recycle_bin_reason(code).map_or(description, str::to_string)
+        }
+        trash::Error::Os { description, .. } | trash::Error::Unknown { description } => description,
+        other => other.to_string(),
+    }
+}
+
+/// A plain explanation for the Recycle Bin failures a user can act on. `code`
+/// is an HRESULT from the shell (`COPYENGINE_E_*` in `sherrors.h`).
+fn recycle_bin_reason(code: i32) -> Option<&'static str> {
+    Some(match code as u32 {
+        0x8027_0027 => IN_USE,        // SHARING_VIOLATION_SRC
+        0x8027_0021 => ACCESS_DENIED, // ACCESS_DENIED_SRC
+        // RECYCLE_FORCE_NUKE, RECYCLE_BIN_NOT_FOUND
+        0x8027_0036 | 0x8027_003A => "this drive has no Recycle Bin; use permanent delete",
+        // RECYCLE_SIZE_TOO_BIG
+        0x8027_0037 => "too large for the Recycle Bin; use permanent delete",
+        // PATH_TOO_DEEP_SRC, RECYCLE_PATH_TOO_LONG
+        0x8027_001D | 0x8027_0038 => {
+            "its paths are too long for the Recycle Bin; use permanent delete"
+        }
+        _ => return None,
+    })
 }
 
 fn open_log(p: &Path) -> Option<std::fs::File> {
@@ -278,4 +325,18 @@ fn open_log(p: &Path) -> Option<std::fs::File> {
 /// Default audit log location (`<data dir>/NKCleaner/audit.jsonl`).
 pub fn default_audit_log() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("NKCleaner").join("audit.jsonl"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explains_recycle_bin_failures() {
+        let why = |code: u32| recycle_bin_reason(code as i32);
+        assert_eq!(why(0x8027_0027), Some(IN_USE));
+        assert!(why(0x8027_0037).unwrap().contains("too large"));
+        assert!(why(0x8027_0038).unwrap().contains("too long"));
+        assert_eq!(why(0x8007_0005), None);
+    }
 }

@@ -12,8 +12,12 @@ serde_json.workspace = true
 toml.workspace = true
 rayon.workspace = true
 dirs.workspace = true
+dunce.workspace = true
 trash.workspace = true
 sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -137,10 +137,7 @@ class _ToolCard extends StatelessWidget {
     // Rows that share a label get their folder name added; if that is
     // shared too (e.g. Antigravity/Cache and Antigravity IDE/Cache), the
     // parent folder as well.
-    String tail(CandidateItem c, int n) {
-      final parts = c.path.split('/');
-      return parts.sublist(parts.length - n).join('/');
-    }
+    String tail(CandidateItem c, int n) => pathTail(c.path, n);
 
     int count(String Function(CandidateItem) key, CandidateItem c) =>
         items.where((x) => key(x) == key(c)).length;

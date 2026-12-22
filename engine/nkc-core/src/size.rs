@@ -58,16 +58,19 @@ fn walk(dir: &Path, dev: Option<u64>, acc: &Acc, cancel: &AtomicBool) {
             if dev.is_some() && device_of(&md) != dev {
                 continue; // another file system mounted inside
             }
-            let b = physical_bytes(&md);
+            let b = dir_bytes(&md);
             acc.physical.fetch_add(b, Relaxed);
             acc.reclaimable.fetch_add(b, Relaxed);
             subdirs.push(entry.path());
             continue;
         }
         acc.files.fetch_add(1, Relaxed);
-        let phys = physical_bytes(&md);
+        let FileUsage {
+            physical: phys,
+            link,
+        } = file_usage(&entry, &md);
         acc.apparent.fetch_add(md.len(), Relaxed);
-        match link_key(&md) {
+        match link {
             Some((key, nlink)) if nlink > 1 => {
                 let mut map = acc.linked.lock().unwrap();
                 let e = map.entry(key).or_insert((nlink, 0, phys));
@@ -85,24 +88,100 @@ fn walk(dir: &Path, dev: Option<u64>, acc: &Acc, cancel: &AtomicBool) {
     subdirs.par_iter().for_each(|d| walk(d, dev, acc, cancel));
 }
 
+/// Space a file takes on disk, and its identity and link count if known.
+struct FileUsage {
+    physical: u64,
+    link: Option<(InodeKey, u64)>,
+}
+
 #[cfg(unix)]
-fn physical_bytes(md: &std::fs::Metadata) -> u64 {
+fn dir_bytes(md: &std::fs::Metadata) -> u64 {
     use std::os::unix::fs::MetadataExt;
     md.blocks() * 512
 }
 #[cfg(not(unix))]
-fn physical_bytes(md: &std::fs::Metadata) -> u64 {
-    md.len()
+fn dir_bytes(_md: &std::fs::Metadata) -> u64 {
+    0
 }
 
 #[cfg(unix)]
-fn link_key(md: &std::fs::Metadata) -> Option<(InodeKey, u64)> {
+fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
     use std::os::unix::fs::MetadataExt;
-    Some(((md.dev(), md.ino()), md.nlink()))
+    FileUsage {
+        physical: md.blocks() * 512,
+        link: Some(((md.dev(), md.ino()), md.nlink())),
+    }
 }
-#[cfg(not(unix))]
-fn link_key(_md: &std::fs::Metadata) -> Option<(InodeKey, u64)> {
-    None
+
+/// A Windows directory listing has neither the allocated size nor the link
+/// count, so each file is opened, for its attributes only: that needs no read
+/// permission, works while another program has the file open, and does not
+/// download OneDrive files that exist only in the cloud.
+#[cfg(windows)]
+fn file_usage(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileStandardInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_STANDARD_INFO,
+    };
+
+    let unknown = FileUsage {
+        physical: md.len(),
+        link: None,
+    };
+    let Ok(file) = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(entry.path())
+    else {
+        return unknown;
+    };
+    let handle = file.as_raw_handle();
+
+    let mut std_info = FILE_STANDARD_INFO::default();
+    // SAFETY: `handle` is open for the whole call, and the buffer is a
+    // FILE_STANDARD_INFO of the size passed, as FileStandardInfo requires.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            handle,
+            FileStandardInfo,
+            (&raw mut std_info).cast(),
+            size_of::<FILE_STANDARD_INFO>() as u32,
+        )
+    };
+    if ok == 0 {
+        return unknown;
+    }
+    let physical = std_info.AllocationSize.max(0) as u64;
+    if std_info.NumberOfLinks <= 1 {
+        return FileUsage {
+            physical,
+            link: None,
+        };
+    }
+
+    let mut id = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: `handle` is open and `id` is a valid out-pointer.
+    let link = (unsafe { GetFileInformationByHandle(handle, &mut id) } != 0).then(|| {
+        let index = (u64::from(id.nFileIndexHigh) << 32) | u64::from(id.nFileIndexLow);
+        (
+            (u64::from(id.dwVolumeSerialNumber), index),
+            u64::from(std_info.NumberOfLinks),
+        )
+    });
+    FileUsage { physical, link }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
+    FileUsage {
+        physical: md.len(),
+        link: None,
+    }
 }
 
 #[cfg(unix)]
@@ -140,7 +219,6 @@ mod tests {
         assert!(s.physical >= 30_000);
         assert_eq!(s.reclaimable, s.physical);
 
-        #[cfg(unix)]
         {
             // A hard link to a file outside the tree: counted, but not reclaimable.
             let outside = t.path().join("store");

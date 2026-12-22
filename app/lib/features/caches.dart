@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/onyx.dart';
 import '../util/format.dart';
+import '../util/platform.dart';
 import '../widgets/common.dart';
 
 class CachesPage extends StatelessWidget {
@@ -23,7 +24,7 @@ class CachesPage extends StatelessWidget {
         PageHeader(
           title: 'Developer caches',
           subtitle: items.isEmpty
-              ? 'Xcode, Gradle, pub, npm, Cargo, CocoaPods, Homebrew and more'
+              ? cacheExamples
               : '${items.length} caches · ${formatBytes(total)}',
           actions: [
             if (cleanable.isNotEmpty)

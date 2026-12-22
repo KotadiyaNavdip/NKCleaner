@@ -26,6 +26,19 @@ if [ -d /opt/homebrew/opt/rustup/bin ]; then
   export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 fi
 
+# Catch Windows-only compile errors here. Needs, once:
+#   rustup target add x86_64-pc-windows-msvc && rustup component add clippy
+WIN=x86_64-pc-windows-msvc
+if command -v rustup >/dev/null &&
+  rustup target list --installed | grep -qx "$WIN" &&
+  rustup component list --installed | grep -q '^clippy'; then
+  step "engine: clippy for Windows"
+  (cd "$ROOT/engine" && cargo clippy --all-targets --quiet --target "$WIN" \
+    --target-dir target/windows-check -- -D warnings)
+else
+  step "engine: clippy for Windows (skipped: rustup target $WIN or clippy missing)"
+fi
+
 step "app: format"
 (cd "$ROOT/app" && dart format --output=none --set-exit-if-changed lib test integration_test)
 
