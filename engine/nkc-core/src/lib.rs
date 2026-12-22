@@ -22,7 +22,7 @@ pub fn volumes() -> Vec<VolumeInfo> {
     };
     let mut out: Vec<VolumeInfo> = disks
         .iter()
-        .filter(|d| d.total_space() > 0)
+        .filter(|d| d.total_space() > 0 && !is_system_volume(d.mount_point()))
         .map(|d| VolumeInfo {
             name: d.name().to_string_lossy().into_owned(),
             mount_point: d.mount_point().to_path_buf(),
@@ -40,6 +40,14 @@ pub fn volumes() -> Vec<VolumeInfo> {
     let mut seen = std::collections::HashSet::new();
     out.retain(|v| seen.insert((v.total_bytes, v.available_bytes, v.file_system.clone())));
     out
+}
+
+/// Volumes that hold the boot loader or an installed Snap, not user files.
+fn is_system_volume(mount_point: &std::path::Path) -> bool {
+    cfg!(target_os = "linux")
+        && ["/boot", "/efi", "/snap", "/var/snap"]
+            .iter()
+            .any(|p| mount_point.starts_with(p))
 }
 
 fn system_mount_point() -> std::path::PathBuf {

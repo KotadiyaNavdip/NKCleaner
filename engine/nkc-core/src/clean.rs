@@ -288,6 +288,10 @@ fn trash_error(e: trash::Error) -> String {
         trash::Error::Os { code, description } if cfg!(windows) => {
             recycle_bin_reason(code).map_or(description, str::to_string)
         }
+        #[cfg(target_os = "linux")]
+        trash::Error::FileSystem { path, source } => {
+            format!("cannot move {} to the Trash: {source}", path.display())
+        }
         trash::Error::Os { description, .. } | trash::Error::Unknown { description } => description,
         other => other.to_string(),
     }

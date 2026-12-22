@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nkcleaner/util/format.dart';
 import 'package:nkcleaner/util/platform.dart';
+import 'package:nkcleaner/util/user.dart';
 
 void main() {
   test('formatBytes uses decimal units', () {
@@ -45,13 +46,29 @@ void main() {
 
   test('main volume and volume names', () {
     expect(mainVolumeIndex([], '/Users/a'), -1);
-    expect(mainVolumeIndex(['/Volumes/x', '/'], '/Users/a'), 1);
-    expect(mainVolumeIndex([r'C:\', r'D:\'], r'd:\Users\a'), 1);
-    expect(mainVolumeIndex([r'C:\'], r'E:\a'), 0);
-    expect(volumeLabel('disk3s1', '/'), 'Macintosh HD');
+    expect(mainVolumeIndex(['/Volumes/x', '/'], '/Users/a', macOS: true), 1);
+    int main(List<String> mounts, String home) =>
+        mainVolumeIndex(mounts, home, macOS: false);
+    expect(main([r'C:\', r'D:\'], r'd:\Users\a'), 1);
+    expect(main([r'C:\'], r'E:\a'), 0);
+    expect(main(['/', '/home', '/mnt/data'], '/home/a'), 1);
+    expect(main(['/', '/home'], '/home2/a'), 0);
+    expect(main(['/', '/mnt/data'], '/home/a'), 0);
+    expect(volumeLabel('disk3s1', '/', macOS: true), 'Macintosh HD');
+    expect(volumeLabel('/dev/sda2', '/', macOS: false), 'System disk');
+    expect(volumeLabel('/dev/sdb1', '/media/a/USB', macOS: false), 'USB');
     expect(volumeLabel('', r'C:\'), 'Local Disk (C:)');
     expect(volumeLabel('Data', r'D:\'), 'Data (D:)');
     expect(volumeLabel('Backup', '/Volumes/Backup'), 'Backup');
+  });
+
+  test('full name from a passwd line', () {
+    expect(
+      fullNameFromPasswd('ann:x:1000:1000:Ann Lee,,,:/home/ann:/bin/bash\n'),
+      'Ann Lee',
+    );
+    expect(fullNameFromPasswd('svc:x:1:1::/:/bin/sh'), '');
+    expect(fullNameFromPasswd(''), '');
   });
 
   test('formatAge', () {

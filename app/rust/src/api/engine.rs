@@ -444,5 +444,57 @@ pub fn reveal_path(path: String) {
             .status();
     }
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).status();
+    if !show_in_file_manager(&p) {
+        // No file manager answered: open the folder that holds the item.
+        // xdg-open can keep running as long as the window is open, so do not
+        // hold up the caller until it ends.
+        if let Ok(mut child) =
+            std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).spawn()
+        {
+            std::thread::spawn(move || child.wait());
+        }
+    }
+}
+
+/// Ask the desktop's file manager (Files, Dolphin, Nemo and others) to open the
+/// folder with `p` highlighted.
+#[cfg(target_os = "linux")]
+fn show_in_file_manager(p: &Path) -> bool {
+    std::process::Command::new("dbus-send")
+        .args(["--session", "--print-reply", "--reply-timeout=5000"])
+        .args(["--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1"])
+        .arg("org.freedesktop.FileManager1.ShowItems")
+        .arg(format!("array:string:{}", file_uri(p)))
+        .arg("string:")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// `file://` URI of a path. Escapes everything but plain characters, including
+/// the comma, which dbus-send would take as the end of an array element.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn file_uri(p: &Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut uri = String::from("file://");
+    for b in p.as_os_str().as_bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                uri.push(*b as char)
+            }
+            _ => uri.push_str(&format!("%{b:02X}")),
+        }
+    }
+    uri
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_uri_escapes_special_characters() {
+        assert_eq!(file_uri(Path::new("/home/a/my app,1/é")), "file:///home/a/my%20app%2C1/%C3%A9");
+    }
 }

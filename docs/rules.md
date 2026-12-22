@@ -106,6 +106,7 @@ and its caches in `~/.config/nkcleaner/rules/`.
 ```toml
 [[skip]]
 contains = "bin/flutter"        # or: name = ".git"   or: suffix = ".app"
+                                # or: prefix = ".Trash-"
 reason = "Flutter SDK checkout"
 ```
 
@@ -122,6 +123,8 @@ to remove these:
   inside them can be cleaned)
 - system locations
 - iCloud, Mail, Messages, Keychains and app containers
+- on Linux: Snap and Flatpak app data, `~/.local/bin`, keyrings, browser
+  profiles, JetBrains Toolbox, and any folder with a mount point inside it
 - on Windows: OneDrive folders, network drives, `AppData\Local\Packages`,
   `AppData\Local\Programs`, Microsoft's folders in `AppData`, and JetBrains
   Toolbox

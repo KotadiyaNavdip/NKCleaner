@@ -72,7 +72,7 @@ regen = "Not regenerable: past sessions are lost and /resume cannot open them"
 [[tool]]
 id = "claude_desktop"
 name = "Claude"
-os = ["macos", "windows"]
+os = ["macos", "windows", "linux"]
 data = [
   "{config}/Claude",
   "{cache}/com.anthropic.claudefordesktop*",
@@ -86,7 +86,7 @@ data = [
 id = "claude_desktop.cache"
 tool = "claude_desktop"
 name = "Claude app cache"
-os = ["macos", "windows"]
+os = ["macos", "windows", "linux"]
 paths = [
   "{config}/Claude/Cache.noindex",
   "{config}/Claude/Cache",
@@ -115,6 +115,15 @@ id = "claude_desktop.logs.windows"
 tool = "claude_desktop"
 name = "Claude app logs"
 os = ["windows"]
+paths = ["{config}/Claude/logs"]
+risk = "safe"
+regen = "Recreated by Claude"
+
+[[cache]]
+id = "claude_desktop.logs.linux"
+tool = "claude_desktop"
+name = "Claude app logs"
+os = ["linux"]
 paths = ["{config}/Claude/logs"]
 risk = "safe"
 regen = "Recreated by Claude"
@@ -191,10 +200,38 @@ risk = "safe"
 regen = "Recreated by Antigravity; quit Antigravity first"
 
 [[cache]]
+id = "antigravity.app_cache.linux"
+tool = "antigravity"
+name = "Antigravity app cache"
+os = ["linux"]
+paths = [
+  "{config}/Antigravity/Cache",
+  "{config}/Antigravity/CachedData",
+  "{config}/Antigravity/Code Cache",
+  "{config}/Antigravity/GPUCache",
+  "{config}/Antigravity/GraphiteDawnCache",
+  "{config}/Antigravity/DawnWebGPUCache",
+  "{config}/Antigravity/DawnGraphiteCache",
+  "{config}/Antigravity/CachedExtensionVSIXs",
+  "{config}/Antigravity/CachedProfilesData",
+  "{config}/Antigravity IDE/Cache",
+  "{config}/Antigravity IDE/CachedData",
+  "{config}/Antigravity IDE/Code Cache",
+  "{config}/Antigravity IDE/GPUCache",
+  "{config}/Antigravity IDE/GraphiteDawnCache",
+  "{config}/Antigravity IDE/DawnWebGPUCache",
+  "{config}/Antigravity IDE/DawnGraphiteCache",
+  "{config}/Antigravity IDE/CachedExtensionVSIXs",
+  "{config}/Antigravity IDE/CachedProfilesData",
+]
+risk = "safe"
+regen = "Recreated by Antigravity; quit Antigravity first"
+
+[[cache]]
 id = "antigravity.logs"
 tool = "antigravity"
 name = "Antigravity logs and crash reports"
-os = ["macos", "windows"]
+os = ["macos", "windows", "linux"]
 paths = [
   "{config}/Antigravity/logs",
   "{config}/Antigravity/Crashpad",
@@ -315,7 +352,7 @@ data = ["{config}/Cursor", "~/.cursor"]
 id = "cursor.cache"
 tool = "cursor"
 name = "Cursor app cache"
-os = ["macos", "windows"]
+os = ["macos", "windows", "linux"]
 paths = [
   "{config}/Cursor/Cache",
   "{config}/Cursor/CachedData",
@@ -338,7 +375,7 @@ data = ["{config}/Windsurf", "~/.codeium", "~/.windsurf"]
 id = "windsurf.cache"
 tool = "windsurf"
 name = "Windsurf app cache"
-os = ["macos", "windows"]
+os = ["macos", "windows", "linux"]
 paths = [
   "{config}/Windsurf/Cache",
   "{config}/Windsurf/CachedData",

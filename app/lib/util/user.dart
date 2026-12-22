@@ -42,5 +42,18 @@ String _readFullName() {
     } catch (_) {}
   }
   final env = Platform.environment;
+  if (Platform.isLinux) {
+    try {
+      final r = Process.runSync('getent', ['passwd', env['USER'] ?? '']);
+      final name = fullNameFromPasswd(r.stdout as String);
+      if (r.exitCode == 0 && name.isNotEmpty) return name;
+    } catch (_) {}
+  }
   return env['USER'] ?? env['USERNAME'] ?? '';
+}
+
+/// The full name in a passwd line: `ann:x:1000:1000:Ann Lee,,,:/home/ann:/bin/sh`.
+String fullNameFromPasswd(String line) {
+  final fields = line.trim().split(':');
+  return fields.length < 5 ? '' : fields[4].split(',').first.trim();
 }
