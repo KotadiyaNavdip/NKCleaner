@@ -4,6 +4,12 @@
 # (macOS ~/Library/Caches, Linux ~/.cache, Windows %LOCALAPPDATA%).
 # `{local}` = per-user local data dir (Windows %LOCALAPPDATA%, macOS
 # ~/Library/Application Support, Linux ~/.local/share).
+# `{config}` = per-user app config dir, where Electron apps such as VS Code keep
+# their data (Windows %APPDATA%, macOS ~/Library/Application Support, Linux
+# ~/.config).
+#
+# On Windows, tools often keep installed programs or settings next to their
+# cache in %LOCALAPPDATA%. List the cache folder itself, not the tool's folder.
 #
 # `os` limits a rule to macos / linux / windows (omit for all).
 # `command` (optional) is run instead of moving the path to the Trash, for
@@ -118,7 +124,17 @@ regen = "Re-downloaded on next npm install"
 [[cache]]
 id = "yarn.cache"
 name = "Yarn cache"
+os = ["macos", "linux"]
 paths = ["{cache}/Yarn", "{cache}/yarn"]
+risk = "caution"
+regen = "Re-downloaded on next yarn install"
+
+[[cache]]
+id = "yarn.cache.windows"
+name = "Yarn cache"
+os = ["windows"]
+# Not {local}/Yarn itself: Yarn\Data holds globally installed packages.
+paths = ["{local}/Yarn/Cache", "{local}/Yarn/Berry/cache"]
 risk = "caution"
 regen = "Re-downloaded on next yarn install"
 
@@ -135,6 +151,14 @@ id = "pnpm.store.linux"
 name = "pnpm store"
 os = ["linux"]
 paths = ["~/.local/share/pnpm/store"]
+risk = "caution"
+regen = "Re-downloaded on next pnpm install"
+
+[[cache]]
+id = "pnpm.store.windows"
+name = "pnpm store"
+os = ["windows"]
+paths = ["{local}/pnpm/store"]
 risk = "caution"
 regen = "Re-downloaded on next pnpm install"
 
@@ -171,9 +195,33 @@ regen = "Re-downloaded only if a formula is reinstalled"
 [[cache]]
 id = "jetbrains.cache"
 name = "JetBrains IDE caches"
+os = ["macos", "linux"]
 paths = ["{cache}/JetBrains", "{cache}/Google/AndroidStudio*"]
 risk = "caution"
 regen = "IDE re-indexes projects on next open"
+
+[[cache]]
+id = "jetbrains.cache.windows"
+name = "JetBrains IDE caches"
+os = ["windows"]
+# One entry per product, never {local}/JetBrains itself: JetBrains\Toolbox holds
+# the Toolbox app and the IDEs it installed.
+paths = [
+  "{local}/JetBrains/IntelliJIdea*",
+  "{local}/JetBrains/IdeaIC*",
+  "{local}/JetBrains/PyCharm*",
+  "{local}/JetBrains/WebStorm*",
+  "{local}/JetBrains/PhpStorm*",
+  "{local}/JetBrains/GoLand*",
+  "{local}/JetBrains/RubyMine*",
+  "{local}/JetBrains/CLion*",
+  "{local}/JetBrains/Rider*",
+  "{local}/JetBrains/RustRover*",
+  "{local}/JetBrains/DataGrip*",
+  "{local}/Google/AndroidStudio*",
+]
+risk = "caution"
+regen = "IDE re-indexes projects on next open; close the IDE first"
 
 [[cache]]
 id = "go.build"
@@ -209,3 +257,55 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by VS Code"
+
+[[cache]]
+id = "vscode.cache.windows"
+name = "VS Code caches"
+os = ["windows"]
+paths = [
+  "{config}/Code/Cache",
+  "{config}/Code/CachedData",
+  "{config}/Code/CachedExtensionVSIXs",
+]
+risk = "safe"
+regen = "Recreated by VS Code; close VS Code first"
+
+[[cache]]
+id = "nuget.packages"
+name = "NuGet packages"
+os = ["windows"]
+paths = ["~/.nuget/packages"]
+risk = "caution"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "nuget.http"
+name = "NuGet download cache"
+os = ["windows"]
+paths = ["{local}/NuGet/v3-cache"]
+risk = "safe"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "scoop.cache"
+name = "Scoop downloads"
+os = ["windows"]
+paths = ["~/scoop/cache"]
+risk = "safe"
+regen = "Re-downloaded only if an app is reinstalled"
+
+[[cache]]
+id = "vcpkg.archives"
+name = "vcpkg binary cache"
+os = ["windows"]
+paths = ["{local}/vcpkg/archives"]
+risk = "caution"
+regen = "Libraries are built again on next vcpkg install"
+
+[[cache]]
+id = "composer.cache"
+name = "Composer cache"
+os = ["windows"]
+paths = ["{local}/Composer/files", "{local}/Composer/repo", "{local}/Composer/vcs"]
+risk = "caution"
+regen = "Re-downloaded on next composer install"

@@ -41,10 +41,29 @@ String formatDateTime(int unixSeconds) {
 
 /// Replace the home folder prefix with `~`.
 String shortPath(String path, String home) {
-  if (home.isNotEmpty && path.startsWith(home)) {
-    return '~${path.substring(home.length)}';
+  if (home.isEmpty || !path.startsWith(home)) return path;
+  final rest = path.substring(home.length);
+  // `/Users/al` is not a parent of `/Users/alice`.
+  if (rest.isNotEmpty && !rest.startsWith('/') && !rest.startsWith('\\')) {
+    return path;
   }
-  return path;
+  return '~$rest';
+}
+
+/// Folder and file names in [path], which may use `/` or `\`.
+List<String> pathParts(String path) =>
+    path.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).toList();
+
+/// The last name in [path].
+String baseName(String path) {
+  final parts = pathParts(path);
+  return parts.isEmpty ? path : parts.last;
+}
+
+/// The last [n] names in [path] (all of them if there are fewer).
+String pathTail(String path, int n) {
+  final parts = pathParts(path);
+  return parts.sublist(parts.length > n ? parts.length - n : 0).join('/');
 }
 
 /// Path of [path] relative to [root], or [path] itself.
@@ -81,6 +100,10 @@ const ecosystemNames = <String, String>{
   'go': 'Go',
   'pip': 'pip',
   'vscode': 'VS Code',
+  'nuget': 'NuGet',
+  'scoop': 'Scoop',
+  'vcpkg': 'vcpkg',
+  'composer': 'Composer',
 };
 
 String ecosystemName(String id) => ecosystemNames[id] ?? id;

@@ -4,6 +4,7 @@ import '../src/rust/api/engine.dart';
 import '../state/app_state.dart';
 import '../theme/onyx.dart';
 import '../util/format.dart';
+import '../util/platform.dart';
 
 /// Gives every widget below access to [AppState] and rebuilds on change.
 class AppScope extends InheritedNotifier<AppState> {
@@ -517,7 +518,7 @@ class CandidateTile extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: 'Show in Finder',
+            tooltip: revealLabel,
             icon: const Icon(Icons.folder_open_outlined, size: 18),
             onPressed: () => revealPath(path: item.path),
           ),
@@ -667,7 +668,7 @@ class PageHeader extends StatelessWidget {
 
 /// Icon, colour and verb for a history status.
 (IconData, Color, String) historyStyle(String status) => switch (status) {
-  'trashed' => (Icons.delete_outline, Onyx.gold, 'Moved to Trash'),
+  'trashed' => (Icons.delete_outline, Onyx.gold, 'Moved to $trashName'),
   'deleted' => (Icons.delete_forever_outlined, Onyx.gold, 'Deleted'),
   'command_ran' => (Icons.terminal, Onyx.gold, 'Cleaned'),
   'failed' => (Icons.error_outline, Onyx.coral, 'Failed'),

@@ -72,27 +72,30 @@ regen = "Not regenerable: past sessions are lost and /resume cannot open them"
 [[tool]]
 id = "claude_desktop"
 name = "Claude"
-os = ["macos"]
+os = ["macos", "windows"]
 data = [
-  "{local}/Claude",
+  "{config}/Claude",
   "{cache}/com.anthropic.claudefordesktop*",
   "~/Library/Logs/Claude",
+  # The Windows Store (MSIX) version. Measured only: the guard never lets
+  # anything under AppData/Local/Packages be removed.
+  "{local}/Packages/Claude_*",
 ]
 
 [[cache]]
 id = "claude_desktop.cache"
 tool = "claude_desktop"
 name = "Claude app cache"
-os = ["macos"]
+os = ["macos", "windows"]
 paths = [
-  "{local}/Claude/Cache.noindex",
-  "{local}/Claude/Cache",
-  "{local}/Claude/Code Cache",
-  "{local}/Claude/GPUCache",
-  "{local}/Claude/GraphiteDawnCache",
-  "{local}/Claude/DawnWebGPUCache",
-  "{local}/Claude/DawnGraphiteCache",
-  "{local}/Claude/Shared Dictionary",
+  "{config}/Claude/Cache.noindex",
+  "{config}/Claude/Cache",
+  "{config}/Claude/Code Cache",
+  "{config}/Claude/GPUCache",
+  "{config}/Claude/GraphiteDawnCache",
+  "{config}/Claude/DawnWebGPUCache",
+  "{config}/Claude/DawnGraphiteCache",
+  "{config}/Claude/Shared Dictionary",
   "{cache}/com.anthropic.claudefordesktop*",
 ]
 risk = "safe"
@@ -107,13 +110,22 @@ paths = ["~/Library/Logs/Claude"]
 risk = "safe"
 regen = "Recreated by Claude"
 
+[[cache]]
+id = "claude_desktop.logs.windows"
+tool = "claude_desktop"
+name = "Claude app logs"
+os = ["windows"]
+paths = ["{config}/Claude/logs"]
+risk = "safe"
+regen = "Recreated by Claude"
+
 # ---------------------------------------------------------------- Antigravity
 
 [[tool]]
 id = "antigravity"
 name = "Antigravity"
 data = [
-  "{local}/Antigravity*",
+  "{config}/Antigravity*",
   "{cache}/com.google.antigravity*",
   "{cache}/Antigravity IDE",
   "~/.antigravity",
@@ -126,26 +138,54 @@ tool = "antigravity"
 name = "Antigravity app cache"
 os = ["macos"]
 paths = [
-  "{local}/Antigravity/Cache",
-  "{local}/Antigravity/CachedData",
-  "{local}/Antigravity/Code Cache",
-  "{local}/Antigravity/GPUCache",
-  "{local}/Antigravity/GraphiteDawnCache",
-  "{local}/Antigravity/DawnWebGPUCache",
-  "{local}/Antigravity/DawnGraphiteCache",
-  "{local}/Antigravity/CachedExtensionVSIXs",
-  "{local}/Antigravity/CachedProfilesData",
-  "{local}/Antigravity IDE/Cache",
-  "{local}/Antigravity IDE/CachedData",
-  "{local}/Antigravity IDE/Code Cache",
-  "{local}/Antigravity IDE/GPUCache",
-  "{local}/Antigravity IDE/GraphiteDawnCache",
-  "{local}/Antigravity IDE/DawnWebGPUCache",
-  "{local}/Antigravity IDE/DawnGraphiteCache",
-  "{local}/Antigravity IDE/CachedExtensionVSIXs",
-  "{local}/Antigravity IDE/CachedProfilesData",
+  "{config}/Antigravity/Cache",
+  "{config}/Antigravity/CachedData",
+  "{config}/Antigravity/Code Cache",
+  "{config}/Antigravity/GPUCache",
+  "{config}/Antigravity/GraphiteDawnCache",
+  "{config}/Antigravity/DawnWebGPUCache",
+  "{config}/Antigravity/DawnGraphiteCache",
+  "{config}/Antigravity/CachedExtensionVSIXs",
+  "{config}/Antigravity/CachedProfilesData",
+  "{config}/Antigravity IDE/Cache",
+  "{config}/Antigravity IDE/CachedData",
+  "{config}/Antigravity IDE/Code Cache",
+  "{config}/Antigravity IDE/GPUCache",
+  "{config}/Antigravity IDE/GraphiteDawnCache",
+  "{config}/Antigravity IDE/DawnWebGPUCache",
+  "{config}/Antigravity IDE/DawnGraphiteCache",
+  "{config}/Antigravity IDE/CachedExtensionVSIXs",
+  "{config}/Antigravity IDE/CachedProfilesData",
   "{cache}/com.google.antigravity*",
   "{cache}/Antigravity IDE",
+]
+risk = "safe"
+regen = "Recreated by Antigravity; quit Antigravity first"
+
+[[cache]]
+id = "antigravity.app_cache.windows"
+tool = "antigravity"
+name = "Antigravity app cache"
+os = ["windows"]
+paths = [
+  "{config}/Antigravity/Cache",
+  "{config}/Antigravity/CachedData",
+  "{config}/Antigravity/Code Cache",
+  "{config}/Antigravity/GPUCache",
+  "{config}/Antigravity/GraphiteDawnCache",
+  "{config}/Antigravity/DawnWebGPUCache",
+  "{config}/Antigravity/DawnGraphiteCache",
+  "{config}/Antigravity/CachedExtensionVSIXs",
+  "{config}/Antigravity/CachedProfilesData",
+  "{config}/Antigravity IDE/Cache",
+  "{config}/Antigravity IDE/CachedData",
+  "{config}/Antigravity IDE/Code Cache",
+  "{config}/Antigravity IDE/GPUCache",
+  "{config}/Antigravity IDE/GraphiteDawnCache",
+  "{config}/Antigravity IDE/DawnWebGPUCache",
+  "{config}/Antigravity IDE/DawnGraphiteCache",
+  "{config}/Antigravity IDE/CachedExtensionVSIXs",
+  "{config}/Antigravity IDE/CachedProfilesData",
 ]
 risk = "safe"
 regen = "Recreated by Antigravity; quit Antigravity first"
@@ -154,12 +194,12 @@ regen = "Recreated by Antigravity; quit Antigravity first"
 id = "antigravity.logs"
 tool = "antigravity"
 name = "Antigravity logs and crash reports"
-os = ["macos"]
+os = ["macos", "windows"]
 paths = [
-  "{local}/Antigravity/logs",
-  "{local}/Antigravity/Crashpad",
-  "{local}/Antigravity IDE/logs",
-  "{local}/Antigravity IDE/Crashpad",
+  "{config}/Antigravity/logs",
+  "{config}/Antigravity/Crashpad",
+  "{config}/Antigravity IDE/logs",
+  "{config}/Antigravity IDE/Crashpad",
 ]
 risk = "safe"
 regen = "Recreated by Antigravity"
@@ -269,20 +309,20 @@ regen = "Recreated by Gemini CLI"
 [[tool]]
 id = "cursor"
 name = "Cursor"
-data = ["{local}/Cursor", "~/.cursor"]
+data = ["{config}/Cursor", "~/.cursor"]
 
 [[cache]]
 id = "cursor.cache"
 tool = "cursor"
 name = "Cursor app cache"
-os = ["macos"]
+os = ["macos", "windows"]
 paths = [
-  "{local}/Cursor/Cache",
-  "{local}/Cursor/CachedData",
-  "{local}/Cursor/Code Cache",
-  "{local}/Cursor/GPUCache",
-  "{local}/Cursor/CachedExtensionVSIXs",
-  "{local}/Cursor/logs",
+  "{config}/Cursor/Cache",
+  "{config}/Cursor/CachedData",
+  "{config}/Cursor/Code Cache",
+  "{config}/Cursor/GPUCache",
+  "{config}/Cursor/CachedExtensionVSIXs",
+  "{config}/Cursor/logs",
 ]
 risk = "safe"
 regen = "Recreated by Cursor; quit Cursor first"
@@ -292,20 +332,20 @@ regen = "Recreated by Cursor; quit Cursor first"
 [[tool]]
 id = "windsurf"
 name = "Windsurf"
-data = ["{local}/Windsurf", "~/.codeium", "~/.windsurf"]
+data = ["{config}/Windsurf", "~/.codeium", "~/.windsurf"]
 
 [[cache]]
 id = "windsurf.cache"
 tool = "windsurf"
 name = "Windsurf app cache"
-os = ["macos"]
+os = ["macos", "windows"]
 paths = [
-  "{local}/Windsurf/Cache",
-  "{local}/Windsurf/CachedData",
-  "{local}/Windsurf/Code Cache",
-  "{local}/Windsurf/GPUCache",
-  "{local}/Windsurf/CachedExtensionVSIXs",
-  "{local}/Windsurf/logs",
+  "{config}/Windsurf/Cache",
+  "{config}/Windsurf/CachedData",
+  "{config}/Windsurf/Code Cache",
+  "{config}/Windsurf/GPUCache",
+  "{config}/Windsurf/CachedExtensionVSIXs",
+  "{config}/Windsurf/logs",
 ]
 risk = "safe"
 regen = "Recreated by Windsurf; quit Windsurf first"

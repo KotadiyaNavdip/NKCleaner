@@ -5,3 +5,7 @@
 /app/.dart_tool/
 /app/build/
 .DS_Store
+# Release packages
+/dist/
+# Keep the engine tests even if a global gitignore skips tests/
+!/engine/nkc-core/tests/

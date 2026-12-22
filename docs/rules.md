@@ -50,9 +50,22 @@ regen = "Rebuilt by Xcode on next build"
 # command = ["xcrun", "simctl", "delete", "unavailable"]   # run this instead of trashing
 ```
 
-Each path must start with `~/`, `{cache}/` (the per-user cache folder) or
-`{local}/` (the per-user local data folder). The last part of a path can
-contain one `*`, such as `{cache}/Google/AndroidStudio*`.
+Each path must start with one of these:
+
+| token      | macOS                           | Windows          | Linux            |
+|------------|---------------------------------|------------------|------------------|
+| `~`        | home folder                     | `%USERPROFILE%`  | home folder      |
+| `{cache}`  | `~/Library/Caches`              | `%LOCALAPPDATA%` | `~/.cache`       |
+| `{local}`  | `~/Library/Application Support` | `%LOCALAPPDATA%` | `~/.local/share` |
+| `{config}` | `~/Library/Application Support` | `%APPDATA%`      | `~/.config`      |
+
+Electron apps such as VS Code and Cursor keep their data in `{config}`. The last
+part of a path can contain one `*`, such as `{cache}/Google/AndroidStudio*`.
+Write paths with `/` on every OS.
+
+On Windows, a tool's folder in `%LOCALAPPDATA%` often holds installed programs
+or settings as well as its cache. Name the cache folder itself: for example
+`{local}/Yarn/Cache`, because `Yarn\Data` holds globally installed packages.
 
 ## AI tools
 
@@ -109,10 +122,13 @@ to remove these:
   inside them can be cleaned)
 - system locations
 - iCloud, Mail, Messages, Keychains and app containers
+- on Windows: OneDrive folders, network drives, `AppData\Local\Packages`,
+  `AppData\Local\Programs`, Microsoft's folders in `AppData`, and JetBrains
+  Toolbox
 - anything inside `.git`, `.ssh` or a Photos library
 
 Right before it removes anything, the cleaner checks three things again:
 
 - the rule still produces exactly this path
 - the project's marker file is still there
-- git does not track any file inside the folder
+- git does not track any file inside the folder (letter case is ignored)

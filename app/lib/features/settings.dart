@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_state.dart';
 import '../theme/onyx.dart';
 import '../util/format.dart';
+import '../util/platform.dart';
 import '../widgets/common.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -88,9 +89,7 @@ class SettingsPage extends StatelessWidget {
               ),
               SwitchListTile(
                 title: const Text('Developer caches'),
-                subtitle: const Text(
-                  'Xcode, Gradle, pub, npm, Cargo, CocoaPods, Homebrew and more',
-                ),
+                subtitle: Text(cacheExamples),
                 value: o.includeCaches,
                 onChanged: (v) =>
                     state.updateOptions((o) => o.copyWith(includeCaches: v)),
@@ -196,6 +195,7 @@ class _PathListState extends State<_PathList> {
     var p = _controller.text.trim();
     if (p.isEmpty) return;
     if (p.startsWith('~')) p = home + p.substring(1);
+    if (isWindows) p = p.replaceAll('/', '\\');
     if (!widget.paths.contains(p)) widget.onChanged([...widget.paths, p]);
     _controller.clear();
   }

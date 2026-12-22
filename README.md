@@ -1,6 +1,7 @@
 # NKCleaner
 
-A developer cleanup and storage tool for macOS, with Windows and Linux to follow.
+A developer cleanup and storage tool for macOS and Windows, with Linux to follow.
+Windows support is new and has not been tested on a real Windows PC yet.
 It finds development projects and their build output (Flutter `build/`,
 `node_modules`, Cargo `target/`, Gradle, Xcode and more) and developer caches
 (Xcode DerivedData, Gradle, pub, npm, Cargo, CocoaPods and others). It also
@@ -23,7 +24,10 @@ app/                    Flutter desktop app (macOS / Windows / Linux)
   assets/icon/          app icon source (app_icon.svg)
 docs/rules.md           how to write rules
 scripts/run-macos.sh    run the app with the toolchain it needs
-scripts/ci.sh           local CI (GitHub Actions is off)
+scripts/run-windows.ps1 the same on Windows
+scripts/ci.sh           local CI (GitHub Actions is off); ci.ps1 on Windows
+scripts/package-windows.ps1  build the Windows zip and installer
+packaging/windows/      Inno Setup installer script
 scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
 .githooks/pre-push      runs local CI before each push
 ```
@@ -34,8 +38,8 @@ scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
    project only if it has a marker file (such as `pubspec.yaml` or
    `Cargo.toml`). Only that ecosystem's listed targets under the folder can be
    candidates. The walk never follows symlinks and never leaves the starting
-   file system. It skips `~/Library`, dot-folders in your home folder, and SDK
-   checkouts.
+   file system. It skips `~/Library` (on Windows: `AppData`, `scoop`, OneDrive
+   and system folders), dot-folders in your home folder, and SDK checkouts.
 2. **Check.** It keeps a target if git tracks any file inside it, or if the
    project was changed in the last 7 days (you can change this).
 3. **Size.** It measures space used on disk. A hard-linked file is counted
@@ -45,8 +49,10 @@ scripts/make-icons.sh   rebuild the macOS and Windows icons from the SVG
    not.
 5. **Clean.** For every item it checks again that the rule still matches, the
    marker is still there, git tracks nothing inside, and the guard allows it.
-   Then it moves the item to the Trash (the default) or deletes it. Every
-   action is added to `~/Library/Application Support/NKCleaner/audit.jsonl`.
+   Then it moves the item to the Trash or Recycle Bin (the default) or deletes
+   it. Every action is added to
+   `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
+   `%APPDATA%\NKCleaner\audit.jsonl`).
 
 See [docs/rules.md](docs/rules.md) for the rule format and the guard's limits.
 
@@ -78,6 +84,14 @@ cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
 ./scripts/run-macos.sh                                    # run the app
 ```
 
+On Windows 10 or 11 (x64), install Git, Flutter, rustup, and Visual Studio with
+the "Desktop development with C++" workload. Turn on Developer Mode in Windows
+settings, which Flutter plugins need. Then, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run-windows.ps1
+```
+
 After you change `app/rust/src/api/*.rs`, regenerate the bindings:
 
 ```sh
@@ -89,6 +103,24 @@ ID signing plus notarization. If it has Full Disk Access it can measure every
 cache. The dashboard shows a banner with a link to the setting when access is
 missing.
 
+### Windows packages
+
+```powershell
+winget install JRSoftware.InnoSetup                       # once
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
+
+This writes a portable zip and an installer to `dist\`. The installer needs no
+administrator rights. Neither is code-signed yet, so SmartScreen shows a warning.
+
+### Good to know on Windows
+
+- Projects inside OneDrive are not scanned or cleaned: deleting a file there
+  deletes it from the cloud too.
+- Network drives are never cleaned, because they have no Recycle Bin.
+- Only your user folder is scanned by default. Add other places, such as
+  `D:\code`, in Settings.
+
 ## Tests and CI
 
 CI runs locally. GitHub Actions is turned off for this repo.
@@ -97,6 +129,11 @@ CI runs locally. GitHub Actions is turned off for this repo.
 scripts/ci.sh                  # format, clippy, tests for engine and app (~1 min)
 scripts/ci.sh --integration    # also the macOS integration tests
 ```
+
+On Windows, use `scripts\ci.ps1` and `scripts\ci.ps1 -Integration`. On a Mac,
+`ci.sh` also lints the engine for Windows if the
+`x86_64-pc-windows-msvc` rustup target is installed. That finds compile errors,
+not wrong behaviour.
 
 A pre-push hook runs `scripts/ci.sh` before every push. Turn it on once per
 clone with `git config core.hooksPath .githooks`. To skip it for one push, use
@@ -122,4 +159,5 @@ Milestone 1 (dev cleanup) is in place. Still to do:
 - The busy-file check (`lsof` or Restart Manager) is not implemented.
 - Docker is not covered.
 - Milestone 2: full-disk analyzer (treemap, large files, duplicates).
-- Milestone 3: scheduled scans, menu-bar icon, Windows and Linux packaging.
+- Milestone 3: scheduled scans, menu-bar icon, Linux packaging.
+- Windows: test on a real PC, sign the installer, ARM64 build.

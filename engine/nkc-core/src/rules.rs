@@ -2,8 +2,9 @@
 //! binary, and users can add their own files to extend or override them.
 
 use crate::model::Risk;
-use crate::paths::{current_os, BaseDirs};
+use crate::paths::{canonical_or_same, current_os, BaseDirs};
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const BUILTIN_PROJECTS: &str = include_str!("../rules/projects.toml");
@@ -76,9 +77,15 @@ impl CacheRule {
         self.os.is_empty() || self.os.iter().any(|o| o == current_os())
     }
 
-    /// Existing directories this rule covers on this machine.
+    /// Existing directories this rule covers on this machine, each once: where
+    /// letter case is ignored, `Yarn` and `yarn` are the same folder.
     pub fn resolve(&self, base: &BaseDirs) -> Vec<PathBuf> {
-        self.paths.iter().flat_map(|t| base.resolve(t)).collect()
+        let mut seen = HashSet::new();
+        self.paths
+            .iter()
+            .flat_map(|t| base.resolve(t))
+            .filter(|p| seen.insert(canonical_or_same(p)))
+            .collect()
     }
 }
 
@@ -304,21 +311,23 @@ impl RuleSet {
     }
 }
 
-/// A cache or tool path must sit below `~`, `{cache}` or `{local}`, name a
-/// folder below that base, and use at most one `*`, in its last component.
+/// A cache or tool path must sit below `~`, `{cache}`, `{local}` or
+/// `{config}`, name a folder below that base, and use at most one `*`, in its last component.
 fn check_template(id: &str, t: &str) -> Result<(), RuleError> {
     let bad = |problem: String| RuleError::Invalid {
         id: id.to_string(),
         problem,
     };
-    let anchored = t.starts_with("~/") || t.starts_with("{cache}/") || t.starts_with("{local}/");
+    let anchored = ["~/", "{cache}/", "{local}/", "{config}/"]
+        .iter()
+        .any(|base| t.starts_with(base));
     if !anchored {
         return Err(bad(format!(
-            "path {t:?} must start with ~/, {{cache}}/ or {{local}}/"
+            "path {t:?} must start with ~/, {{cache}}/, {{local}}/ or {{config}}/"
         )));
     }
     let rest = t.split_once('/').map(|x| x.1).unwrap_or("");
-    if rest.split('/').any(|s| s == ".." || s == ".") || rest.trim_matches('/').is_empty() {
+    if rest.split(['/', '\\']).any(|s| s == ".." || s == ".") || rest.trim_matches('/').is_empty() {
         return Err(bad(format!("path {t:?} must name a folder below its base")));
     }
     if rest.matches('*').count() > 1 || rest.rsplit('/').skip(1).any(|s| s.contains('*')) {
@@ -430,5 +439,79 @@ mod tests {
         assert!(marker_matches("*.xcodeproj", d, &names));
         assert!(!marker_matches("*.csproj", d, &names));
         assert!(!marker_matches(".xcodeproj", d, &names));
+    }
+
+    /// Every folder a rule can clean on Windows, in a made-up Windows home.
+    /// Runs on every OS, so a dangerous rule fails before it reaches Windows.
+    #[test]
+    fn windows_cache_rules_pass_the_guard_and_spare_installed_programs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = crate::paths::canonical(tmp.path()).unwrap().join("home");
+        let base = BaseDirs::rooted_at_windows(&home);
+        let local = home.join("AppData/Local");
+        let installed = [
+            local.join("Yarn/Data/global/node_modules"),
+            local.join("JetBrains/Toolbox/apps/IDEA"),
+            local.join("Programs/Antigravity"),
+            local.join("Antigravity IDE/bin"),
+            local.join("pnpm/global"),
+            home.join("scoop/apps/git"),
+            home.join("AppData/Roaming/Code/User"),
+            home.join("AppData/Roaming/Claude/config"),
+            local.join("Packages/Claude_x/LocalCache"),
+        ];
+        for d in &installed {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let rules = RuleSet::builtin();
+        let on_windows: Vec<&CacheRule> = rules
+            .caches
+            .iter()
+            .filter(|c| c.os.is_empty() || c.os.iter().any(|o| o == "windows"))
+            .collect();
+        assert!(on_windows.len() > 20);
+        for c in &on_windows {
+            for t in &c.paths {
+                std::fs::create_dir_all(base.expand(&t.replace('*', "2026.1"))).unwrap();
+            }
+        }
+        let guard = crate::guard::Guard::new(&home);
+        for c in &on_windows {
+            let found = c.resolve(&base);
+            assert!(!found.is_empty(), "{} resolves to nothing", c.id);
+            for p in found {
+                assert_eq!(guard.check(&p, None).err(), None, "{}: {p:?}", c.id);
+                for keep in &installed {
+                    assert!(!keep.starts_with(&p), "{} would remove {keep:?}", c.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cache_resolve_lists_a_folder_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = BaseDirs::rooted_at(tmp.path());
+        std::fs::create_dir_all(tmp.path().join("Library/Caches/Yarn")).unwrap();
+        let rule = RuleSet::parse(
+            "[[cache]]\nid='y'\nname='y'\npaths=['{cache}/Yarn','{cache}/yarn','{cache}/Yarn']\nrisk='safe'\n",
+            "t",
+        )
+        .unwrap();
+        assert_eq!(rule.caches[0].resolve(&base).len(), 1);
+    }
+
+    #[test]
+    fn config_token_is_accepted_but_not_on_its_own() {
+        for (p, ok) in [
+            ("{config}/Code/Cache", true),
+            ("{config}/", false),
+            ("{config}", false),
+            ("{config}/a\\\\..\\\\..\\\\b", false),
+        ] {
+            let toml = format!("[[cache]]\nid='c'\nname='c'\npaths=[\"{p}\"]\nrisk='safe'\n");
+            let set = RuleSet::parse(&toml, "t").unwrap();
+            assert_eq!(set.validate().is_ok(), ok, "{p}");
+        }
     }
 }

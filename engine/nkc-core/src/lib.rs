@@ -33,14 +33,20 @@ pub fn volumes() -> Vec<VolumeInfo> {
         })
         .collect();
     // On macOS the APFS system and data volumes share one container; keep
-    // a single entry per (total, available) pair, preferring "/".
-    out.sort_by_key(|v| {
-        (
-            v.mount_point != std::path::Path::new("/"),
-            v.mount_point.clone(),
-        )
-    });
+    // a single entry per (total, available) pair, preferring "/". On Windows
+    // the system drive comes first.
+    let system = system_mount_point();
+    out.sort_by_key(|v| (v.mount_point != system, v.mount_point.clone()));
     let mut seen = std::collections::HashSet::new();
     out.retain(|v| seen.insert((v.total_bytes, v.available_bytes, v.file_system.clone())));
     out
+}
+
+fn system_mount_point() -> std::path::PathBuf {
+    if cfg!(windows) {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        std::path::PathBuf::from(format!("{drive}\\"))
+    } else {
+        std::path::PathBuf::from("/")
+    }
 }

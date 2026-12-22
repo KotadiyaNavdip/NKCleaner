@@ -7,8 +7,9 @@
 //! sizes each candidate. Phase 3 resolves global cache rules and measures
 //! how much disk each AI tool uses.
 
+use crate::guard::{cloud_folders, system_locations};
 use crate::model::*;
-use crate::paths::{is_real_dir, now_unix, unix_secs, BaseDirs};
+use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, unix_secs, BaseDirs};
 use crate::rules::{ProjectRule, RuleSet};
 use crate::size::{device, measure};
 use crate::vcs;
@@ -42,14 +43,18 @@ pub struct ScanConfig {
 impl ScanConfig {
     /// Defaults for scanning a home folder.
     pub fn for_home(home: &Path) -> Self {
-        let mut excludes = vec![
-            home.join("Library"),
-            home.join(".Trash"),
-            home.join("Applications"),
-        ];
-        if cfg!(windows) {
-            excludes.push(home.join("AppData"));
-        }
+        let excludes = if cfg!(windows) {
+            // Scoop keeps installed programs in the home folder.
+            let mut v = vec![home.join("AppData"), home.join("scoop")];
+            v.extend(cloud_folders(home));
+            v
+        } else {
+            vec![
+                home.join("Library"),
+                home.join(".Trash"),
+                home.join("Applications"),
+            ]
+        };
         Self {
             roots: vec![home.to_path_buf()],
             excludes,
@@ -135,15 +140,18 @@ pub fn scan(
     emit: &(dyn Fn(ScanEvent) + Sync),
 ) -> ScanReport {
     let start = Instant::now();
+    let mut excludes = cfg.excludes.clone();
+    if cfg!(windows) {
+        // The guard refuses everything in these, so do not walk them even
+        // when a whole drive is scanned.
+        excludes.extend(system_locations());
+        excludes.extend(cloud_folders(&base.home));
+    }
     let w = Walker {
         rules,
         cfg,
-        home: std::fs::canonicalize(&base.home).ok(),
-        excludes: cfg
-            .excludes
-            .iter()
-            .map(|x| std::fs::canonicalize(x).unwrap_or_else(|_| x.clone()))
-            .collect(),
+        home: canonical(&base.home).ok(),
+        excludes: excludes.iter().map(|x| canonical_or_same(x)).collect(),
         cancel,
         emit,
         dirs: AtomicU64::new(0),
@@ -155,7 +163,7 @@ pub fn scan(
         let roots: Vec<PathBuf> = cfg
             .roots
             .iter()
-            .filter_map(|r| std::fs::canonicalize(r).ok())
+            .filter_map(|r| canonical(r).ok())
             .filter(|r| is_real_dir(r))
             .collect();
         roots.par_iter().for_each(|r| w.visit(r, 0, device(r), &[]));
@@ -352,6 +360,15 @@ impl Walker<'_> {
                     p.extend(a.target.split('/'));
                     if claimed.contains(&p) || !is_real_dir(&p) {
                         continue;
+                    }
+                    // Where letter case is ignored, `obj` and `Obj` are one
+                    // folder: claim it once, also under its on-disk name.
+                    let real = canonical_or_same(&p);
+                    if claimed.contains(&real) {
+                        continue;
+                    }
+                    if real != p {
+                        claimed.push(real);
                     }
                     claimed.push(p.clone());
                     targets.push(FoundTarget {

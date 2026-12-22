@@ -1,0 +1,582 @@
+//! End-to-end: build a fake home folder, scan it, then clean it.
+
+use nkc_core::clean::{CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::guard::Guard;
+use nkc_core::paths::{canonical, BaseDirs};
+use nkc_core::rules::RuleSet;
+use nkc_core::scan::{scan, ScanConfig, ScanReport};
+use nkc_core::{BlockReason, Candidate, CandidateKind, Risk};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, SystemTime};
+
+struct Fixture {
+    _tmp: tempfile::TempDir,
+    home: PathBuf,
+}
+
+fn write(p: &Path, bytes: usize) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, vec![b'x'; bytes]).unwrap();
+}
+
+#[cfg(not(windows))]
+fn open_for_times(p: &Path) -> fs::File {
+    fs::File::open(p).unwrap()
+}
+
+/// Windows only opens a folder with FILE_FLAG_BACKUP_SEMANTICS, and only lets
+/// a handle change times if it asked for FILE_WRITE_ATTRIBUTES.
+#[cfg(windows)]
+fn open_for_times(p: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .access_mode(0x0100)
+        .custom_flags(0x0200_0000)
+        .open(p)
+        .unwrap()
+}
+
+/// Set the mtime of every top-level entry of `dir` to `days` ago.
+fn age(dir: &Path, days: u64) {
+    let t = SystemTime::now() - Duration::from_secs(days * 86_400);
+    for e in fs::read_dir(dir).unwrap().flatten() {
+        if e.file_type().unwrap().is_symlink() {
+            continue;
+        }
+        open_for_times(&e.path()).set_modified(t).unwrap();
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=test",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .output()
+        .expect("git is installed")
+        .status
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+fn fixture() -> Fixture {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = canonical(tmp.path()).unwrap().join("home");
+    let code = home.join("code");
+
+    // Flutter project with build output, tool cache and pods.
+    let f = code.join("flutter_app");
+    write(&f.join("pubspec.yaml"), 10);
+    write(&f.join("lib/main.dart"), 10);
+    write(&f.join("build/app.dill"), 40_000);
+    write(&f.join(".dart_tool/package_config.json"), 5_000);
+    write(&f.join("ios/Pods/Manifest.lock"), 3_000);
+    write(&f.join("ios/Runner/AppDelegate.swift"), 10);
+    age(&f, 30);
+
+    // Node project; one dependency file is a hard link into a shared store.
+    let n = code.join("node_app");
+    write(&n.join("package.json"), 10);
+    write(&n.join("node_modules/dep/index.js"), 20_000);
+    write(&home.join("store/blob"), 50_000);
+    fs::hard_link(home.join("store/blob"), n.join("node_modules/dep/blob")).unwrap();
+    age(&n, 30);
+
+    // Rust project.
+    let r = code.join("rust_app");
+    write(&r.join("Cargo.toml"), 10);
+    write(&r.join("target/debug/app"), 30_000);
+    age(&r, 30);
+
+    // Recently edited project: reported but blocked.
+    let recent = code.join("recent_app");
+    write(&recent.join("pubspec.yaml"), 10);
+    write(&recent.join("build/out"), 1_000);
+
+    // Project whose build/ folder is committed to git: blocked.
+    let tracked = code.join("tracked_app");
+    write(&tracked.join("pubspec.yaml"), 10);
+    write(&tracked.join("build/keep.txt"), 100);
+    git(&tracked, &["init", "-q"]);
+    git(&tracked, &["add", "."]);
+    git(&tracked, &["commit", "-q", "-m", "init"]);
+    age(&tracked, 30);
+
+    // build/ is a symlink pointing outside: never a candidate.
+    let linked = code.join("link_app");
+    write(&linked.join("pubspec.yaml"), 10);
+    write(&home.join("secret/important.txt"), 100);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(home.join("secret"), linked.join("build")).unwrap();
+    age(&linked, 30);
+
+    // A build/ folder with no project marker: never a candidate.
+    write(&home.join("Documents/stuff/build/report.pdf"), 100);
+
+    // An SDK checkout: skipped entirely.
+    let sdk = home.join("sdk/flutter");
+    write(&sdk.join("bin/flutter"), 10);
+    write(&sdk.join("packages/flutter/pubspec.yaml"), 10);
+    write(&sdk.join("packages/flutter/.dart_tool/x"), 100);
+
+    // Package sources in a hidden tool folder in home: skipped by the project walk.
+    write(&home.join(".pub-cache/hosted/pub.dev/pkg/pubspec.yaml"), 10);
+    write(&home.join(".pub-cache/hosted/pub.dev/pkg/build/x"), 100);
+
+    // Global caches.
+    write(&home.join(".gradle/caches/modules-2/files"), 7_000);
+    write(
+        &home.join("Library/Developer/Xcode/DerivedData/Runner-abc/Build/x"),
+        9_000,
+    );
+
+    Fixture { _tmp: tmp, home }
+}
+
+fn run_scan(fx: &Fixture) -> ScanReport {
+    let cfg = ScanConfig::for_home(&fx.home);
+    let base = BaseDirs::rooted_at(&fx.home);
+    scan(
+        &RuleSet::builtin(),
+        &cfg,
+        &base,
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+}
+
+fn find<'a>(r: &'a ScanReport, p: &Path) -> Option<&'a Candidate> {
+    r.candidates.iter().find(|c| c.path == p)
+}
+
+#[test]
+fn scan_finds_exactly_the_expected_candidates() {
+    let fx = fixture();
+    let r = run_scan(&fx);
+    let h = &fx.home;
+    let code = h.join("code");
+
+    let mut paths: Vec<String> = r
+        .candidates
+        .iter()
+        .filter(|c| c.kind == CandidateKind::ProjectArtifact)
+        .map(|c| {
+            let rel = c.path.strip_prefix(h).unwrap().display().to_string();
+            rel.replace('\\', "/")
+        })
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        vec![
+            "code/flutter_app/.dart_tool",
+            "code/flutter_app/build",
+            "code/flutter_app/ios/Pods",
+            "code/node_app/node_modules",
+            "code/recent_app/build",
+            "code/rust_app/target",
+            "code/tracked_app/build",
+        ]
+    );
+
+    let fb = find(&r, &code.join("flutter_app/build")).unwrap();
+    assert_eq!(fb.rule_id, "flutter:build");
+    assert_eq!(fb.risk, Risk::Safe);
+    assert!(fb.is_cleanable());
+    assert!(fb.size.reclaimable >= 40_000);
+    assert_eq!(
+        find(&r, &code.join("flutter_app/ios/Pods")).unwrap().risk,
+        Risk::Caution
+    );
+
+    assert_eq!(
+        find(&r, &code.join("recent_app/build")).unwrap().block,
+        Some(BlockReason::RecentlyActive)
+    );
+    assert_eq!(
+        find(&r, &code.join("tracked_app/build")).unwrap().block,
+        Some(BlockReason::TrackedByGit)
+    );
+    assert!(r
+        .projects
+        .iter()
+        .any(|p| p.root == code.join("tracked_app") && p.in_git));
+
+    // The hard-linked blob is counted on disk but not as reclaimable.
+    let nm = find(&r, &code.join("node_app/node_modules")).unwrap();
+    assert!(nm.size.physical >= 70_000);
+    assert!(nm.size.reclaimable < nm.size.physical - 40_000);
+
+    // Global caches resolve under the fixture home.
+    assert!(find(&r, &h.join(".gradle/caches")).is_some());
+    #[cfg(target_os = "macos")]
+    assert!(find(&r, &h.join("Library/Developer/Xcode/DerivedData")).is_some());
+
+    // Never reported: marker-less build/, symlinked build/, SDK, hidden tool folder.
+    for c in &r.candidates {
+        let p = c.path.as_path();
+        assert!(!p.starts_with(h.join("Documents")), "{p:?}");
+        assert!(!p.starts_with(h.join("sdk")), "{p:?}");
+        assert!(!p.starts_with(h.join("secret")), "{p:?}");
+        assert!(!p.starts_with(code.join("link_app")), "{p:?}");
+        assert!(
+            !p.starts_with(h.join(".pub-cache/hosted/pub.dev/pkg/build")),
+            "{p:?}"
+        );
+    }
+
+    // Sorted largest-first.
+    assert!(r
+        .candidates
+        .windows(2)
+        .all(|w| w[0].size.reclaimable >= w[1].size.reclaimable));
+}
+
+#[test]
+fn clean_removes_selected_artifacts_and_keeps_sources() {
+    let fx = fixture();
+    let r = run_scan(&fx);
+    let h = &fx.home;
+    let code = h.join("code");
+    let rules = RuleSet::builtin();
+    let base = BaseDirs::rooted_at(h);
+    let guard = Guard::new(h);
+    let cleaner = Cleaner {
+        rules: &rules,
+        base: &base,
+        guard: &guard,
+    };
+    let log = h.join("audit.jsonl");
+
+    // Everything the scan reported, blocked ones included: the cleaner must skip those itself.
+    let selected: Vec<Candidate> = r
+        .candidates
+        .iter()
+        .filter(|c| c.risk <= Risk::Caution)
+        .cloned()
+        .collect();
+
+    // Dry run removes nothing.
+    let opts = CleanOptions {
+        mode: CleanMode::DryRun,
+        audit_log: Some(log.clone()),
+        allow_commands: false,
+    };
+    let dry = cleaner.execute(&selected, &opts, &AtomicBool::new(false), &|_| {});
+    assert!(dry.freed_bytes > 0);
+    assert!(code.join("flutter_app/build").exists());
+    assert!(!log.exists(), "dry runs are not logged");
+
+    let opts = CleanOptions {
+        mode: CleanMode::Delete,
+        ..opts
+    };
+    let rep = cleaner.execute(&selected, &opts, &AtomicBool::new(false), &|_| {});
+    assert_eq!(rep.failed, 0, "{:#?}", rep.items);
+
+    for gone in [
+        "flutter_app/build",
+        "flutter_app/.dart_tool",
+        "flutter_app/ios/Pods",
+        "node_app/node_modules",
+        "rust_app/target",
+    ] {
+        assert!(!code.join(gone).exists(), "{gone} should be removed");
+    }
+    assert!(!h.join(".gradle/caches").exists());
+    for kept in [
+        "flutter_app/pubspec.yaml",
+        "flutter_app/lib/main.dart",
+        "flutter_app/ios/Runner/AppDelegate.swift",
+        "rust_app/Cargo.toml",
+    ] {
+        assert!(code.join(kept).exists(), "{kept} must be kept");
+    }
+    assert!(
+        h.join("store/blob").exists(),
+        "hard-link target outside the tree survives"
+    );
+    assert!(code.join("recent_app/build").exists());
+    assert!(code.join("tracked_app/build/keep.txt").exists());
+
+    let skipped: Vec<_> = rep
+        .items
+        .iter()
+        .filter(|i| matches!(i.outcome, Outcome::Skipped(_)))
+        .collect();
+    assert_eq!(
+        skipped.len(),
+        2,
+        "recent and tracked are skipped: {skipped:#?}"
+    );
+
+    let lines = fs::read_to_string(&log).unwrap().lines().count();
+    assert_eq!(lines, rep.items.len());
+}
+
+#[test]
+fn cleaner_rejects_tampered_candidates() {
+    let fx = fixture();
+    let r = run_scan(&fx);
+    let h = &fx.home;
+    let rules = RuleSet::builtin();
+    let base = BaseDirs::rooted_at(h);
+    let guard = Guard::new(h);
+    let cleaner = Cleaner {
+        rules: &rules,
+        base: &base,
+        guard: &guard,
+    };
+
+    let good = find(&r, &h.join("code/flutter_app/build")).unwrap().clone();
+    let cache = find(&r, &h.join(".gradle/caches")).unwrap().clone();
+
+    let mut tampered = Vec::new();
+    // Point an artifact at a marker-less folder.
+    let mut c = good.clone();
+    c.project_root = Some(h.join("Documents/stuff"));
+    c.path = h.join("Documents/stuff/build");
+    tampered.push(c);
+    // Point an artifact at its own project root.
+    let mut c = good.clone();
+    c.path = h.join("code/flutter_app");
+    tampered.push(c);
+    // Point an artifact at a different folder inside the project.
+    let mut c = good.clone();
+    c.path = h.join("code/flutter_app/lib");
+    tampered.push(c);
+    // Unknown rule.
+    let mut c = good.clone();
+    c.rule_id = "flutter:lib".into();
+    c.path = h.join("code/flutter_app/lib");
+    tampered.push(c);
+    // Point a cache rule at the home folder and at Documents.
+    for p in [h.clone(), h.join("Documents")] {
+        let mut c = cache.clone();
+        c.path = p;
+        tampered.push(c);
+    }
+    // Attach a command to a cache rule that has none.
+    let mut c = cache.clone();
+    c.command = Some(vec!["rm".into(), "-rf".into(), "/".into()]);
+    tampered.push(c);
+    // Clear the block flag on a git-tracked build folder: re-checked anyway.
+    let mut c = find(&r, &h.join("code/tracked_app/build")).unwrap().clone();
+    c.block = None;
+    tampered.push(c);
+
+    let opts = CleanOptions {
+        mode: CleanMode::Delete,
+        audit_log: None,
+        allow_commands: true,
+    };
+    let rep = cleaner.execute(&tampered, &opts, &AtomicBool::new(false), &|_| {});
+    for item in &rep.items {
+        assert!(matches!(item.outcome, Outcome::Skipped(_)), "{item:#?}");
+    }
+    assert!(h.join("Documents/stuff/build/report.pdf").exists());
+    assert!(h.join("code/flutter_app/lib/main.dart").exists());
+    assert!(h.join("code/flutter_app/pubspec.yaml").exists());
+    assert!(h.join("code/tracked_app/build/keep.txt").exists());
+}
+
+#[test]
+fn ai_tools_report_usage_and_clean_only_their_caches() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = canonical(tmp.path()).unwrap().join("home");
+    write(&h.join(".claude/debug/log.txt"), 4_000);
+    write(&h.join(".claude/projects/app/session.jsonl"), 20_000);
+    write(&h.join(".claude/settings.json"), 100);
+    write(&h.join("Library/Caches/claude-cli-nodejs/mcp.log"), 6_000);
+
+    let mut cfg = ScanConfig::for_home(&h);
+    cfg.include_projects = false;
+    let base = BaseDirs::rooted_at(&h);
+    let rules = RuleSet::builtin();
+    let r = scan(&rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
+
+    // Only tools with folders on disk are reported.
+    assert_eq!(r.tools.len(), 1, "{:#?}", r.tools);
+    let t = &r.tools[0];
+    assert_eq!(t.id, "claude_code");
+    assert_eq!(t.paths.len(), 2);
+    assert_eq!(t.size.files, 4);
+    assert!(t.size.apparent >= 30_100);
+
+    let debug = find(&r, &h.join(".claude/debug")).unwrap().clone();
+    assert_eq!(debug.risk, Risk::Safe);
+    assert_eq!(debug.tool.as_deref(), Some("claude_code"));
+    let sessions = find(&r, &h.join(".claude/projects")).unwrap().clone();
+    assert_eq!(sessions.risk, Risk::Review);
+    assert!(find(&r, &h.join("Library/Caches/claude-cli-nodejs")).is_some());
+    // Plain developer caches carry no tool.
+    assert!(r
+        .candidates
+        .iter()
+        .filter(|c| c.tool.is_none())
+        .all(|c| c.kind == CandidateKind::GlobalCache && !c.path.starts_with(h.join(".claude"))));
+
+    // The tool folder itself can never be removed, even through a tampered candidate.
+    let mut whole = debug.clone();
+    whole.path = h.join(".claude");
+    let guard = Guard::new(&h);
+    let cleaner = Cleaner {
+        rules: &rules,
+        base: &base,
+        guard: &guard,
+    };
+    let opts = CleanOptions {
+        mode: CleanMode::Delete,
+        audit_log: None,
+        allow_commands: false,
+    };
+    let rep = cleaner.execute(&[debug, whole], &opts, &AtomicBool::new(false), &|_| {});
+    assert!(matches!(rep.items[0].outcome, Outcome::Deleted), "{rep:#?}");
+    assert!(
+        matches!(rep.items[1].outcome, Outcome::Skipped(_)),
+        "{rep:#?}"
+    );
+    assert!(!h.join(".claude/debug").exists());
+    assert!(h.join(".claude/projects/app/session.jsonl").exists());
+    assert!(h.join(".claude/settings.json").exists());
+}
+
+/// On a disk that ignores letter case, the target `build` is also the
+/// committed folder `Build`.
+#[test]
+fn tracked_folder_with_other_letter_case_is_blocked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = canonical(tmp.path()).unwrap().join("home");
+    let app = h.join("code").join("app");
+    write(&app.join("pubspec.yaml"), 10);
+    write(&app.join("Build/keep.txt"), 100);
+    git(&app, &["init", "-q"]);
+    git(&app, &["add", "."]);
+    git(&app, &["commit", "-q", "-m", "init"]);
+    age(&app, 30);
+    if !app.join("build").exists() {
+        return; // case-sensitive disk: `Build` is not a target at all
+    }
+
+    let mut cfg = ScanConfig::for_home(&h);
+    cfg.include_caches = false;
+    let base = BaseDirs::rooted_at(&h);
+    let rules = RuleSet::builtin();
+    let r = scan(&rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
+    assert_eq!(r.candidates.len(), 1, "{:#?}", r.candidates);
+    let mut c = r.candidates[0].clone();
+    assert_eq!(c.block, Some(BlockReason::TrackedByGit));
+
+    // The cleaner checks again by itself.
+    c.block = None;
+    let guard = Guard::new(&h);
+    let cleaner = Cleaner {
+        rules: &rules,
+        base: &base,
+        guard: &guard,
+    };
+    assert!(cleaner.validate(&c).is_err());
+}
+
+/// `obj` (.NET) and `Obj` (Unity) are one folder where letter case is ignored.
+#[test]
+fn one_folder_claimed_by_two_rules_is_listed_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = canonical(tmp.path()).unwrap().join("home");
+    let game = h.join("code").join("game");
+    write(&game.join("game.sln"), 10);
+    write(&game.join("ProjectSettings/ProjectVersion.txt"), 10);
+    write(&game.join("Obj/x"), 5_000);
+    age(&game, 30);
+    let mut cfg = ScanConfig::for_home(&h);
+    cfg.include_caches = false;
+    let base = BaseDirs::rooted_at(&h);
+    let r = scan(
+        &RuleSet::builtin(),
+        &cfg,
+        &base,
+        &AtomicBool::new(false),
+        &|_| {},
+    );
+    assert_eq!(r.candidates.len(), 1, "{:#?}", r.candidates);
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    fn old_project(h: &Path) -> PathBuf {
+        let app = h.join("code").join("app");
+        write(&app.join("pubspec.yaml"), 10);
+        write(&app.join("build").join("out.bin"), 5_000);
+        age(&app, 30);
+        app
+    }
+
+    fn clean(h: &Path, mode: CleanMode) -> Outcome {
+        let mut cfg = ScanConfig::for_home(h);
+        cfg.include_caches = false;
+        let base = BaseDirs::rooted_at_windows(h);
+        let rules = RuleSet::builtin();
+        let r = scan(&rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
+        assert_eq!(r.candidates.len(), 1, "{:#?}", r.candidates);
+        let guard = Guard::new(h);
+        let cleaner = Cleaner {
+            rules: &rules,
+            base: &base,
+            guard: &guard,
+        };
+        let opts = CleanOptions {
+            mode,
+            audit_log: None,
+            allow_commands: false,
+        };
+        let rep = cleaner.execute(&r.candidates, &opts, &AtomicBool::new(false), &|_| {});
+        rep.items[0].outcome.clone()
+    }
+
+    #[test]
+    fn deletes_read_only_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = canonical(tmp.path()).unwrap().join("home");
+        let app = old_project(&h);
+        let f = app.join("build").join("out.bin");
+        let mut perm = fs::metadata(&f).unwrap().permissions();
+        perm.set_readonly(true);
+        fs::set_permissions(&f, perm).unwrap();
+        assert_eq!(clean(&h, CleanMode::Delete), Outcome::Deleted);
+        assert!(!app.join("build").exists());
+    }
+
+    #[test]
+    fn a_file_in_use_is_reported_and_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = canonical(tmp.path()).unwrap().join("home");
+        let f = old_project(&h).join("build").join("out.bin");
+        // No sharing: nobody else may open or delete the file.
+        let _open = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&f)
+            .unwrap();
+        for mode in [CleanMode::Delete, CleanMode::Trash] {
+            match clean(&h, mode) {
+                Outcome::Failed(why) => assert!(why.contains("in use"), "{mode:?}: {why}"),
+                o => panic!("{mode:?}: expected a failure, got {o:?}"),
+            }
+            assert!(f.exists());
+        }
+    }
+}

@@ -6,6 +6,7 @@ import '../src/rust/api/engine.dart';
 import '../state/app_state.dart';
 import '../theme/onyx.dart';
 import '../util/format.dart';
+import '../util/platform.dart';
 import '../util/user.dart';
 import '../widgets/common.dart';
 
@@ -94,7 +95,7 @@ class _Greeting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final main = _mainVolume(state.volumes);
+    final main = _mainVolume(state);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -120,8 +121,10 @@ class _Greeting extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(
-                    Icons.laptop_mac_outlined,
+                  Icon(
+                    isWindows
+                        ? Icons.laptop_windows_outlined
+                        : Icons.laptop_mac_outlined,
                     size: 15,
                     color: Onyx.textFaint,
                   ),
@@ -290,7 +293,7 @@ class _HeroState extends State<_Hero> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final main = _mainVolume(state.volumes);
+    final main = _mainVolume(state);
     final used = main == null ? 0 : main.totalBytes - main.availableBytes;
     final usedFraction = main == null || main.totalBytes == 0
         ? 0.0
@@ -433,7 +436,7 @@ class _HeroState extends State<_Hero> {
         (
           state.volumes.isEmpty
               ? '—'
-              : formatBytes(_mainVolume(state.volumes)!.availableBytes),
+              : formatBytes(_mainVolume(state)!.availableBytes),
           'Free on disk',
           null,
         ),
@@ -486,9 +489,9 @@ class _HeroState extends State<_Hero> {
       ];
     } else if (!state.hasResults) {
       dot = Onyx.green;
-      text = const Text(
-        'Items go to the Trash by default, so you can put them back.',
-        style: TextStyle(fontSize: 13, color: Onyx.textMuted),
+      text = Text(
+        'Items go to the $trashName by default, so you can put them back.',
+        style: const TextStyle(fontSize: 13, color: Onyx.textMuted),
       );
       actions = [
         GoldButton(
@@ -1105,7 +1108,7 @@ class _HowItWorks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const steps = [
+    final steps = [
       (
         Icons.travel_explore,
         'Discover',
@@ -1124,7 +1127,7 @@ class _HowItWorks extends StatelessWidget {
       (
         Icons.auto_delete_outlined,
         'Clean',
-        'Moves items to the Trash and records every action in the history.',
+        'Moves items to the $trashName and records every action in the history.',
       ),
     ];
     return Column(
@@ -1319,7 +1322,7 @@ class _ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color, verb) = historyStyle(entry.status);
-    final name = entry.path.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty);
+    final name = pathParts(entry.path);
     final parent = name.length >= 2 ? name.elementAt(name.length - 2) : '';
     return IntrinsicHeight(
       child: Row(
@@ -1385,12 +1388,11 @@ class _ActivityRow extends StatelessWidget {
 
 // ---------------------------------------------------------------- helpers
 
-Volume? _mainVolume(List<Volume> volumes) {
-  if (volumes.isEmpty) return null;
-  return volumes.firstWhere(
-    (v) => v.mountPoint == '/',
-    orElse: () => volumes.first,
-  );
+Volume? _mainVolume(AppState state) {
+  final i = mainVolumeIndex([
+    for (final v in state.volumes) v.mountPoint,
+  ], state.home);
+  return i < 0 ? null : state.volumes[i];
 }
 
-String _volumeName(Volume v) => v.mountPoint == '/' ? 'Macintosh HD' : v.name;
+String _volumeName(Volume v) => volumeLabel(v.name, v.mountPoint);

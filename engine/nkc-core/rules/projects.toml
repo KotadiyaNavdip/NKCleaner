@@ -385,6 +385,14 @@ name = ".Trash"
 reason = "Trash"
 
 [[skip]]
+name = "$RECYCLE.BIN"
+reason = "Windows Recycle Bin"
+
+[[skip]]
+name = "System Volume Information"
+reason = "Windows system folder"
+
+[[skip]]
 suffix = ".app"
 reason = "Application bundle"
 
@@ -405,5 +413,13 @@ contains = "bin/dart"
 reason = "Dart SDK"
 
 [[skip]]
+contains = "bin/dart.exe"
+reason = "Dart SDK (Windows)"
+
+[[skip]]
 contains = "platform-tools/adb"
 reason = "Android SDK"
+
+[[skip]]
+contains = "platform-tools/adb.exe"
+reason = "Android SDK (Windows)"
