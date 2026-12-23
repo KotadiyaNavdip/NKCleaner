@@ -9,3 +9,5 @@ NKCleaner finds build output and developer caches you can remove, and shows how 
 | Ubuntu | the `.deb` file |
 
 macOS and Windows warn you the first time you open the app, because it is not signed with a paid certificate yet. The [download instructions](https://github.com/KotadiyaNavdip/NKCleaner#download) explain how to open it.
+
+New to NKCleaner? The [guide](https://github.com/KotadiyaNavdip/NKCleaner/blob/main/docs/how-to-use.md) shows each step with pictures.

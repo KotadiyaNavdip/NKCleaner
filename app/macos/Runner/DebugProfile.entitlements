@@ -4,7 +4,7 @@
 <dict>
 	<!-- Not sandboxed: NKCleaner is distributed directly (Developer ID +
 	     notarization) and needs to scan developer folders anywhere in the
-	     home folder. See README. -->
+	     home folder. See docs/development.md. -->
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
 	<key>com.apple.security.cs.allow-jit</key>
