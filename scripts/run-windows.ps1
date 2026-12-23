@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 foreach ($tool in 'flutter', 'rustup') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-        throw "$tool is not on PATH. See 'App' in README.md."
+        throw "$tool is not on PATH. See 'App' in docs/development.md."
     }
 }
 Push-Location (Join-Path $PSScriptRoot '..\app')

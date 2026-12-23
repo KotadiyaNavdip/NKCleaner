@@ -9,7 +9,7 @@ if command -v pkg-config >/dev/null && ! pkg-config --exists gtk+-3.0; then
   missing+=("libgtk-3-dev")
 fi
 if [ "${#missing[@]}" -gt 0 ]; then
-  echo "Missing: ${missing[*]}. See 'App' in README.md." >&2
+  echo "Missing: ${missing[*]}. See 'App' in docs/development.md." >&2
   exit 1
 fi
 cd "$(dirname "$0")/../app"

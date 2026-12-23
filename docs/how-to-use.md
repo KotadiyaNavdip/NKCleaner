@@ -1,0 +1,161 @@
+# How to use NKCleaner
+
+This guide explains every page of the app. To install it, see
+[Download](../README.md#download). The pictures are from macOS and show sample
+projects. On Windows, the Trash is called the Recycle Bin.
+
+- [Your first cleanup](#your-first-cleanup)
+- [What the labels mean](#what-the-labels-mean)
+- [The pages](#the-pages)
+- [Restore something](#restore-something)
+- [Full Disk Access on macOS](#full-disk-access-on-macos)
+- [Common questions](#common-questions)
+
+## Your first cleanup
+
+1. Close your editors, simulators and AI apps, so none of their files are in use.
+2. Open NKCleaner and click **Scan** on the Dashboard.
+3. Look through **Projects**, **Caches** and **AI tools**. Safe items are
+   already ticked. Untick anything you want to keep.
+4. Open **Review**, leave **Move to Trash** on, and click **Clean**.
+5. Confirm with **Move to Trash**.
+6. Open a project or two and check that they still build. Then empty the Trash.
+   The disk space comes back only after that.
+
+The next build of a cleaned project takes longer, because its files have to be
+made or downloaded again.
+
+## What the labels mean
+
+| Label | Meaning | Selected for you |
+|---|---|---|
+| **Safe** | Your tools rebuild it by themselves | Yes |
+| **Caution** | It comes back, but needs a download or a reinstall, such as `npm install` | No |
+| **Review** | It may not come back, such as Xcode archives or chat history. Read the line under the name first | No |
+| **Kept** | NKCleaner won't clean it. The line under it says why | Can't be selected |
+
+A project folder is **kept** when git tracks files inside it, when git could not
+be asked, or when you edited the project in the last 7 days. You can change the
+number of days in Settings.
+
+## The pages
+
+### Dashboard
+
+![The Dashboard before the first scan](images/start.png)
+
+Click **Scan** to start. You can cancel at any time, and scanning never removes
+anything.
+
+![The Dashboard after a scan](images/dashboard.png)
+
+After the scan, the large number is the space you can get back. **Safe**,
+**+ Caution** and **All** change which items it counts, not what is selected.
+The green part of the ring is the space your selection takes up. **Review** at
+the bottom opens the list of selected items.
+
+### Projects
+
+![The Projects page](images/projects.png)
+
+Every project with build output, largest first. Click a project to see its
+folders. **Comes back with** tells you how to get a folder back. Use the search
+box, **Hide kept** and the size buttons to shorten the list. The folder button
+at the end of a row shows the item in Finder, Explorer or your file manager.
+
+### Caches
+
+![The Developer caches page](images/caches.png)
+
+Folders that tools such as Xcode, Gradle, npm and Homebrew share between
+projects. Cleaning a **Caution** cache means your tools download it again.
+**Select all** also ticks Caution and Review items, so read the list if you use
+it.
+
+### AI tools
+
+![The AI tools page](images/ai-tools.png)
+
+How much disk each AI tool uses, and the parts you can clean. Chat and session
+history is marked **Review** and is never selected for you: once it is gone, you
+can't open those sessions again.
+
+### Review
+
+![The Review page](images/review.png)
+
+Everything you selected, from all pages. This is the last place to untick
+something.
+
+- **Move to Trash** lets you restore items until you empty the Trash.
+- **Delete permanently** frees the space at once and can't be undone.
+- **Quick select** picks all safe items, or all safe and caution items.
+
+![The question before cleaning](images/confirm.png)
+
+NKCleaner always asks before it cleans. Some items are cleaned with a tool's own
+command instead of the Trash, for example old iOS simulators. The question then
+shows the command. These can't be restored.
+
+### History
+
+![The History page](images/history.png)
+
+Every item you cleaned, with its original place, date and size, and anything
+that failed or was skipped.
+
+### Settings
+
+![The Settings page](images/settings.png)
+
+Changes apply to the next scan. They go back to the defaults when you close the
+app.
+
+- **Scan folders:** where to look for projects. Your home folder is the default.
+  To add another place, such as an external drive, type its path and click **+**.
+- **Excluded folders:** places where NKCleaner doesn't look for projects. Caches
+  inside them, such as those in `~/Library`, are still listed under **Caches**.
+- **Safety:** how many days a project is kept after an edit, and the git check.
+  Leave the git check on.
+- **What to scan:** projects, caches or both.
+- **Custom rules:** teach NKCleaner about new folders. See
+  [Writing rules](rules.md).
+
+## Restore something
+
+Open the Trash or Recycle Bin and restore the item. On Windows and Ubuntu,
+right-click it and choose **Restore**. On macOS, right-click it and choose
+**Put Back**. If macOS doesn't show **Put Back**, drag the item out to its old
+place, which you can find in **History**.
+
+If you already emptied the Trash, use the command that **Comes back with** showed
+for the item, for example `flutter pub get` or `npm install`.
+
+## Full Disk Access on macOS
+
+macOS hides some folders from apps. NKCleaner works without Full Disk Access, but
+it may miss some caches. To turn it on, click **Full Disk Access** at the bottom
+of the menu, turn on NKCleaner in System Settings, then open NKCleaner again.
+NKCleaner measures files and never reads what is in your documents or code.
+
+## Common questions
+
+**Why did my free space not change?** The items are still in the Trash. Empty it
+to get the space back.
+
+**Will my code be deleted?** NKCleaner cleans only folders that a rule names,
+such as `build`, `target` or `node_modules`, and keeps any project folder that
+has git-tracked files in it. If you keep your own files in such a folder and
+don't track them with git, untick it.
+
+**Why is a project missing from the list?** It has no build output, it is smaller
+than the size button you chose, or it is outside your scan folders.
+
+**Why is a project kept?** You edited it in the last 7 days, or git tracks files
+in the folder. The line under its name says which.
+
+**Something failed or was skipped. What now?** The Review page shows the reason.
+Often an app is still using the files: close it, scan again and clean again.
+
+**Does NKCleaner send anything to the internet?** No. It works only on your
+computer.

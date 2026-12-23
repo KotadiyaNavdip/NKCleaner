@@ -1,13 +1,25 @@
 # NKCleaner
 
-A developer cleanup and storage tool for macOS, Windows and Ubuntu.
-Windows and Ubuntu support is new and has not been tested on a real PC yet.
-It finds development projects and their build output (Flutter `build/`,
-`node_modules`, Cargo `target/`, Gradle, Xcode and more) and developer caches
-(Xcode DerivedData, Gradle, pub, npm, Cargo, CocoaPods and others). It also
-shows how much disk AI tools use (Claude Code, Claude, Antigravity, ChatGPT,
-Codex, Gemini, Cursor and others) and which of their caches can be cleaned. It
-shows how much space you can get back before anything is removed.
+A cleanup tool for developers, for macOS, Windows and Ubuntu. It finds old build
+output and caches, shows how much space you can get back, and removes only what
+you approve.
+
+![The NKCleaner dashboard after a scan, with 26.7 GB ready to clean](docs/images/dashboard.png)
+
+**[Download](#download)** · **[How to use](#how-to-use)** · **[Full guide](docs/how-to-use.md)**
+
+> This is an early version. Windows and Ubuntu support is new and has not been
+> tested on a real PC yet, so check the list carefully before you clean there.
+
+## What it finds
+
+- **Project build output:** Flutter `build/`, `node_modules`, Cargo `target/`,
+  Gradle, Xcode, Python, .NET, Unity and more.
+- **Developer caches:** Xcode DerivedData, Gradle, pub, npm, Cargo, CocoaPods,
+  Homebrew, VS Code, JetBrains and others.
+- **AI tools:** how much disk Claude Code, Claude, ChatGPT, Codex, Gemini,
+  Cursor, Antigravity, Ollama and others use, and which of their caches you can
+  clean.
 
 ## Download
 
@@ -35,228 +47,78 @@ you the first time:
 
 There are no automatic updates. To update, download and install the new version.
 
-## Layout
+## How to use
 
-```
-engine/                 Rust workspace
-  nkc-core/             scanner, rules, sizing, safety guard, cleaner
-    rules/*.toml        built-in rules (embedded into the binary);
-                        ai_tools.toml has the AI tool rules
-  nkc-cli/              `nkc` command-line tool
-app/                    Flutter desktop app (macOS / Windows / Linux)
-  rust/                 flutter_rust_bridge crate wrapping nkc-core
-  lib/                  UI: dashboard, projects, caches, AI tools, review,
-                        history, settings
-  assets/icon/          app icon source (app_icon.svg)
-docs/rules.md           how to write rules
-scripts/run-macos.sh    run the app with the toolchain it needs
-scripts/run-windows.ps1 the same on Windows
-scripts/run-linux.sh    the same on Ubuntu
-scripts/ci.sh           local CI (GitHub Actions is off); ci.ps1 on Windows
-scripts/package-macos.sh  build the macOS .dmg
-scripts/package-windows.ps1  build the Windows zip and installer
-packaging/windows/      Inno Setup installer script
-scripts/package-linux.sh  build the Ubuntu .deb package
-packaging/linux/        menu entry and icons for the .deb
-scripts/release.sh      test, build and upload to a draft release;
-                        release.ps1 on Windows
-packaging/release-notes.md  text of a new release
-scripts/make-icons.sh   rebuild the app icons from the SVG
-.githooks/pre-push      runs local CI before each push
-```
+The pictures are from macOS and show sample projects.
 
-## How it works
+### 1. Scan
 
-1. **Discover.** It walks the scan folders in parallel. A folder counts as a
-   project only if it has a marker file (such as `pubspec.yaml` or
-   `Cargo.toml`). Only that ecosystem's listed targets under the folder can be
-   candidates. The walk never follows symlinks and never leaves the starting
-   file system. It skips `~/Library` (on Windows: `AppData`, `scoop`, OneDrive
-   and system folders; on Ubuntu: `~/snap` and system folders), dot-folders in your home folder, and SDK checkouts.
-2. **Check.** It keeps a target if git tracks any file inside it, or if the
-   project was changed in the last 7 days (you can change this).
-3. **Size.** It measures space used on disk. A hard-linked file is counted
-   once, and counts as reclaimable only when no link to it remains outside the
-   folder. pnpm stores rely on this.
-4. **Review.** Safe items are selected for you. Caution and review items are
-   not.
-5. **Clean.** For every item it checks again that the rule still matches, the
-   marker is still there, git tracks nothing inside, and the guard allows it.
-   Then it moves the item to the Trash or Recycle Bin (the default) or deletes
-   it. Every action is added to
-   `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
-   `%APPDATA%\NKCleaner\audit.jsonl`, Ubuntu:
-   `~/.local/share/NKCleaner/audit.jsonl`).
+Open NKCleaner and click **Scan**. It looks through your home folder. Scanning
+never removes anything.
 
-See [docs/rules.md](docs/rules.md) for the rule format and the guard's limits.
+![The dashboard before the first scan, with the Scan button](docs/images/start.png)
 
-## CLI
+### 2. Check what it found
 
-```sh
-cd engine
-cargo run --release -p nkc-cli -- scan                      # whole home folder
-cargo run --release -p nkc-cli -- scan ~/Documents --no-caches
-cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
-cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
-cargo run --release -p nkc-cli -- volumes
-cargo run --release -p nkc-cli -- rules
-```
+Open **Projects**, **Caches** and **AI tools** in the menu. Click a project to
+see its folders, and tick or untick what you want to clean. Each item has a
+label:
 
-`clean` is a dry run unless you pass `--yes`. With `--yes` it moves items to
-the Trash. Add `--delete` to remove them permanently.
+| Label | Meaning | Selected for you |
+|---|---|---|
+| **Safe** | Your tools rebuild it by themselves | Yes |
+| **Caution** | It comes back, but needs a download or a reinstall | No |
+| **Review** | It may not come back, such as Xcode archives or chat history | No |
+| **Kept** | NKCleaner won't clean it: git tracks files in it, or you edited the project in the last 7 days | Can't be selected |
 
-## App
+![The Projects page with one project open and one project kept](docs/images/projects.png)
 
-You need Flutter, plus rustup for the Rust build step (cargokit). On macOS with
-Homebrew:
+### 3. Review and clean
 
-```sh
-brew install rustup                                      # keg-only; leaves Homebrew rust alone
-/opt/homebrew/opt/rustup/bin/rustup default stable
-cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+Open **Review** to see everything you selected. Leave **Move to Trash** on,
+click **Clean** and confirm.
 
-./scripts/run-macos.sh                                    # run the app
-```
+![The Review page with the list of selected items and the Clean button](docs/images/review.png)
 
-On Windows 10 or 11 (x64), install Git, Flutter, rustup, and Visual Studio with
-the "Desktop development with C++" workload. Turn on Developer Mode in Windows
-settings, which Flutter plugins need. Then, in PowerShell:
+### 4. Empty the Trash
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\run-windows.ps1
-```
+The disk space comes back when you empty the Trash or Recycle Bin. Before you
+do, open your projects and check that they still build. Until then you can
+restore anything. **History** lists every item and where it was.
 
-On Ubuntu 22.04 or later, install [Flutter](https://docs.flutter.dev/get-started),
-[rustup](https://rustup.rs) and the build tools:
+The [full guide](docs/how-to-use.md) explains every page, the settings, how to
+restore items, and common questions.
 
-```sh
-sudo apt install git curl unzip xz-utils clang lld cmake ninja-build \
-  pkg-config libgtk-3-dev libstdc++-12-dev dpkg-dev xvfb
-./scripts/run-linux.sh
-```
+## Is it safe?
 
-After you change `app/rust/src/api/*.rs`, regenerate the bindings:
+- **You decide.** Nothing is removed until you review the list and confirm.
+- **Trash first.** Items go to the Trash or Recycle Bin, unless you choose
+  **Delete permanently**.
+- **Your code stays.** Only folders that a rule names, such as `build` or
+  `node_modules`, can be cleaned, and only inside a real project. A folder that
+  has git-tracked files in it is kept.
+- **Checked twice.** Every item is checked again right before it is removed.
+- **Protected places.** System folders, keychains, SSH keys, mail and photo
+  libraries can't be cleaned, even by a custom rule.
 
-```sh
-cd app && flutter_rust_bridge_codegen generate
-```
+[How it works](docs/development.md#how-it-works) has the details.
 
-The macOS app is not sandboxed. It's meant for direct distribution: Developer
-ID signing plus notarization. If it has Full Disk Access it can measure every
-cache. The dashboard shows a banner with a link to the setting when access is
-missing.
+## Known limits
 
-### macOS package
-
-```sh
-scripts/package-macos.sh
-```
-
-This writes a `.dmg` for Apple silicon and Intel Macs to `dist/`. It is not
-notarized yet, so macOS blocks it until the user allows it.
-
-### Windows packages
-
-```powershell
-winget install JRSoftware.InnoSetup                       # once
-powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
-```
-
-This writes a portable zip and an installer to `dist\`. The installer needs no
-administrator rights. Neither is code-signed yet, so SmartScreen shows a warning.
-
-### Good to know on Windows
-
-- Projects inside OneDrive are not scanned or cleaned: deleting a file there
-  deletes it from the cloud too.
-- Network drives are never cleaned, because they have no Recycle Bin.
-- Only your user folder is scanned by default. Add other places, such as
-  `D:\code`, in Settings.
-
-### Ubuntu package
-
-```sh
-scripts/package-linux.sh
-sudo apt install ./dist/nkcleaner_*.deb                   # remove: sudo apt remove nkcleaner
-```
-
-The package runs on the Ubuntu release it was built on and newer ones, so build
-it on 22.04 to cover them all. It is for the processor type of the machine that
-built it (x64 or ARM).
-
-### Good to know on Ubuntu
-
-- Only your home folder is scanned by default. Add other drives in Settings.
-- The app never asks for administrator rights, so apt and Snap system caches
-  are not covered.
-- A folder with another file system mounted inside it is never cleaned.
-
-## Making a release
-
-Each system's file has to be built on that system. The release scripts run all
-the tests, build the file and upload it to a draft release on GitHub. If a test
-fails, nothing is uploaded.
-
-1. Raise `version` in `app/pubspec.yaml` and merge it to `main`. Skip this for
-   the first release.
-2. On a Mac, a Windows PC and an Ubuntu machine, check out the same commit of
-   `main` and run the script. The first run creates the draft, so wait for one
-   to finish before you start the next.
-
-   ```sh
-   scripts/release.sh                                             # macOS, Ubuntu
-   powershell -ExecutionPolicy Bypass -File scripts\release.ps1   # Windows
-   ```
-
-3. Download the files from the draft, try each one, then publish the draft on
-   GitHub. New releases are marked as pre-release; clear that box when all
-   three systems are well tested.
-
-You need the [GitHub CLI](https://cli.github.com), signed in to an account that
-can write to this repo.
-
-## Tests and CI
-
-CI runs locally. GitHub Actions is turned off for this repo.
-
-```sh
-scripts/ci.sh                  # format, clippy, tests for engine and app (~1 min)
-scripts/ci.sh --integration    # also the app's integration tests (macOS, Ubuntu)
-```
-
-On Windows, use `scripts\ci.ps1` and `scripts\ci.ps1 -Integration`. On a Mac,
-`ci.sh` also lints the engine for Windows and Linux if the rustup targets
-`x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu` are installed. That finds compile errors,
-not wrong behaviour.
-
-A pre-push hook runs `scripts/ci.sh` before every push. Turn it on once per
-clone with `git config core.hooksPath .githooks`. To skip it for one push, use
-`git push --no-verify`.
-
-Individual suites:
-
-```sh
-cd engine && cargo test                                   # guard, rules, sizing, scan+clean fixtures
-cd app && flutter test                                     # unit tests
-cd app && flutter test integration_test -d macos           # app + real Rust engine, scan → clean
-```
-
-The integration test removes a fixture `build/` folder in a temp directory and
-writes one entry to the real audit log.
-
-## Status
-
-Milestone 1 (dev cleanup) is in place. Still to do:
-
-- Settings are not saved between launches.
-- No folder picker yet. Paths are typed in.
-- The busy-file check (`lsof` or Restart Manager) is not implemented.
+- Settings go back to the defaults when you close the app.
+- There is no folder picker yet, so you type folder paths in Settings.
+- It does not check if a file is in use. Close your editors, simulators and AI
+  apps before you clean their caches.
 - Docker is not covered.
-- Milestone 2: full-disk analyzer (treemap, large files, duplicates).
-- Milestone 3: scheduled scans, menu-bar icon.
-- macOS: sign with a Developer ID and notarize.
-- Ubuntu: test on a real PC.
-- Windows: test on a real PC, sign the installer, ARM64 build.
+
+Planned: a full-disk view with large files and duplicates, scheduled scans and a
+menu-bar icon, signed macOS and Windows apps, and a Windows ARM64 build.
+
+## For developers
+
+- [Development](docs/development.md): code layout, command-line tool, building,
+  packaging, releases and tests
+- [Writing rules](docs/rules.md): teach NKCleaner about new folders
 
 ## License
 

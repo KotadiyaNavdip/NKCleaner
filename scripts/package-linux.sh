@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ID=com.nkcleaner.nkcleaner
 for tool in flutter dpkg-deb dpkg-shlibdeps; do
   command -v "$tool" >/dev/null || {
-    echo "$tool not found. See 'App' in README.md." >&2
+    echo "$tool not found. See 'App' in docs/development.md." >&2
     exit 1
   }
 done

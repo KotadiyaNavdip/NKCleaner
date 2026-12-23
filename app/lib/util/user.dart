@@ -1,7 +1,8 @@
 import 'dart:io';
 
-/// The signed-in user's full name, or their account name as a fallback.
-final String userFullName = _readFullName();
+/// The signed-in user's full name, or their account name as a fallback. Not
+/// final, so the screenshot generator can set a sample name.
+String userFullName = _readFullName();
 
 /// First name for the greeting, e.g. "Navdip".
 String get userFirstName {
