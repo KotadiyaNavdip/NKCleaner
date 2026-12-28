@@ -111,6 +111,24 @@ markers = ["package.json"]
   risk = "safe"
   regen = "Re-run tests with coverage"
 
+  [[project.artifact]]
+  target = ".output"
+  label = "Nitro / Nuxt output"
+  risk = "safe"
+  regen = "nuxt build"
+
+  [[project.artifact]]
+  target = ".astro"
+  label = "Astro cache"
+  risk = "safe"
+  regen = "astro sync, or the next astro dev or build"
+
+  [[project.artifact]]
+  target = ".expo"
+  label = "Expo project cache"
+  risk = "caution"
+  regen = "Recreated by expo start; your list of recent devices is lost"
+
 [[project]]
 id = "rust"
 name = "Rust"
@@ -237,20 +255,20 @@ markers = ["pyproject.toml", "setup.py", "requirements.txt", "Pipfile"]
   risk = "safe"
   regen = "ruff"
 
+  [[project.artifact]]
+  target = ".nox"
+  label = "nox envs"
+  risk = "safe"
+  regen = "nox"
+
 [[project]]
 id = "cmake"
 name = "CMake / CLion"
 markers = ["CMakeLists.txt"]
 
   [[project.artifact]]
-  target = "cmake-build-debug"
-  label = "CLion debug build"
-  risk = "safe"
-  regen = "Rebuild in CLion"
-
-  [[project.artifact]]
-  target = "cmake-build-release"
-  label = "CLion release build"
+  target = "cmake-build-*"
+  label = "CLion build"
   risk = "safe"
   regen = "Rebuild in CLion"
 
@@ -263,7 +281,7 @@ markers = ["CMakeLists.txt"]
 [[project]]
 id = "dotnet"
 name = ".NET"
-markers = ["*.csproj", "*.fsproj", "*.sln"]
+markers = ["*.csproj", "*.fsproj", "*.vbproj", "*.sln"]
 
   [[project.artifact]]
   target = "obj"
@@ -355,6 +373,42 @@ markers = ["composer.json"]
   label = "Composer vendor"
   risk = "caution"
   regen = "composer install"
+
+[[project]]
+id = "go"
+name = "Go"
+markers = ["go.mod"]
+
+  [[project.artifact]]
+  target = "vendor"
+  label = "Vendored modules"
+  risk = "caution"
+  regen = "go mod vendor"
+
+[[project]]
+id = "terragrunt"
+name = "Terragrunt"
+markers = ["terragrunt.hcl"]
+
+  [[project.artifact]]
+  target = ".terragrunt-cache"
+  label = "Terragrunt cache"
+  risk = "review"
+  regen = "Recreated by Terragrunt, but check first: with a local backend, the state can be in here"
+
+# Worktrees that coding agents made. Shown because they are easily forgotten;
+# the build output in them is listed on its own.
+[[project]]
+id = "agent_worktrees"
+name = "Agent worktrees"
+markers = [".claude/worktrees"]
+
+  [[project.artifact]]
+  target = ".claude/worktrees"
+  label = "Claude Code worktrees"
+  risk = "review"
+  regen = "Can hold work that is not committed; remove them with git worktree remove"
+  report_only = true
 
 # Directories the project scan never descends into.
 # `name` = exact directory name, `prefix` / `suffix` = name start / ending, `contains` = the

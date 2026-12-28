@@ -9,13 +9,15 @@
 
 use crate::activity::{is_recent, last_activity};
 use crate::commands;
+use crate::contents::reason_to_keep;
 use crate::guard::{cloud_folders, system_locations, ProtectedFolders};
 use crate::installers;
 use crate::model::*;
 use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, BaseDirs};
 use crate::programs;
-use crate::rules::{ProjectRule, RuleSet};
-use crate::size::{device, measure};
+use crate::rules::{CacheRule, ProjectRule, RuleSet};
+use crate::running::UsedPaths;
+use crate::size::{device, measure, measure_file_or_dir};
 use crate::vcs;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -37,7 +39,7 @@ pub struct ScanConfig {
     pub include_projects: bool,
     pub include_caches: bool,
     pub include_installers: bool,
-    /// Artifacts of projects modified within this many days are blocked.
+    /// Artifacts of projects modified within this many days are marked recent.
     pub min_age_days: u64,
     /// Block targets that contain git-tracked files.
     pub check_git: bool,
@@ -107,11 +109,12 @@ pub struct ScanReport {
 }
 
 impl ScanReport {
-    /// Bytes freed by cleaning every unblocked candidate up to `max_risk`.
+    /// Bytes freed by cleaning every candidate up to `max_risk` that is neither
+    /// blocked nor part of a project in use.
     pub fn recoverable(&self, max_risk: Risk) -> u64 {
         self.candidates
             .iter()
-            .filter(|c| c.is_cleanable() && c.risk <= max_risk)
+            .filter(|c| c.is_suggested() && c.risk <= max_risk)
             .map(|c| c.size.reclaimable)
             .sum()
     }
@@ -125,6 +128,7 @@ struct FoundTarget {
     label: String,
     risk: Risk,
     regen: Option<String>,
+    report_only: bool,
 }
 
 struct FoundProject {
@@ -189,6 +193,10 @@ pub fn scan(
     projects_found.sort_by(|a, b| a.root.cmp(&b.root));
     let now = now_unix();
 
+    // If the system does not say, the cleaner asks again and keeps everything.
+    let used = UsedPaths::now().ok();
+    let in_use = |p: &Path| used.as_ref().is_some_and(|u| u.within(p));
+
     // Phase 2: git/activity checks and sizing, per project in parallel.
     let mut results: Vec<(ProjectInfo, Vec<Candidate>)> = projects_found
         .into_par_iter()
@@ -198,7 +206,8 @@ pub fn scan(
             } else {
                 None
             };
-            let rels: Vec<String> = p.targets.iter().map(|t| t.rel.clone()).collect();
+            let cleanable = p.targets.iter().filter(|t| !t.report_only);
+            let rels: Vec<String> = cleanable.map(|t| t.rel.clone()).collect();
             let tracked = repo.as_ref().map(|_| vcs::tracked_targets(&p.root, &rels));
             let dirty = repo.is_some() && vcs::is_dirty(&p.root);
             let modified = (!p.targets.is_empty() && !cancel.load(Relaxed))
@@ -218,13 +227,14 @@ pub fn scan(
                 .into_par_iter()
                 .map(|t| {
                     let block = match &tracked {
+                        _ if t.report_only => Some(BlockReason::ReportOnly),
                         _ if protected.conflict(&t.path).is_some() => {
                             Some(BlockReason::ProtectedByUser)
                         }
                         Some(None) => Some(BlockReason::GitUnavailable),
                         Some(Some(set)) if set.contains(&t.rel) => Some(BlockReason::TrackedByGit),
-                        _ if recent => Some(BlockReason::RecentlyActive),
-                        _ => None,
+                        _ if in_use(&t.path) => Some(BlockReason::InUse),
+                        _ => reason_to_keep(&t.path),
                     };
                     let c = Candidate {
                         size: measure(&t.path, cancel),
@@ -237,6 +247,7 @@ pub fn scan(
                         project_root: Some(p.root.clone()),
                         project_modified: modified,
                         project_dirty: dirty,
+                        recent,
                         regen: t.regen,
                         command: None,
                         block,
@@ -254,33 +265,45 @@ pub fn scan(
     // Phase 3: global caches.
     let mut cache_cands: Vec<Candidate> = Vec::new();
     if cfg.include_caches && !cancel.load(Relaxed) {
-        let items: Vec<(&crate::rules::CacheRule, PathBuf)> = rules
+        let items: Vec<(&CacheRule, Option<PathBuf>)> = rules
             .caches
             .iter()
             .filter(|c| c.applies_here())
-            .flat_map(|c| c.resolve(base).into_iter().map(move |p| (c, p)))
+            .flat_map(|c| match c.paths.is_empty() {
+                true => vec![(c, None)],
+                false => c.resolve(base).into_iter().map(|p| (c, Some(p))).collect(),
+            })
             .collect();
         cache_cands = items
             .into_par_iter()
             .filter_map(|(rule, path)| {
-                let size = match &rule.command {
-                    Some(cmd) => commands::size(cmd, &path, cancel),
-                    None => measure(&path, cancel),
+                let size = match (&rule.command, &path) {
+                    (Some(cmd), _) => commands::size(cmd, path.as_deref(), cancel)?,
+                    (None, Some(p)) => measure_file_or_dir(p, cancel),
+                    (None, None) => return None,
                 };
                 if rule.command.is_some() && size.files == 0 {
                     return None; // nothing for the command to do
                 }
-                let missing = |cmd: &Vec<String>| programs::find(&cmd[0]).is_none();
-                let block = if protected.conflict(&path).is_some() {
+                let place = path.as_deref();
+                let block = if rule.report_only {
+                    Some(BlockReason::ReportOnly)
+                } else if place.is_some_and(|p| protected.conflict(p).is_some()) {
                     Some(BlockReason::ProtectedByUser)
-                } else if rule.command.as_ref().is_some_and(missing) {
-                    Some(BlockReason::ProgramMissing)
+                } else if rule.keep_newest.is_some() && place.is_some_and(in_use) {
+                    Some(BlockReason::InUse)
                 } else {
-                    None
+                    rule.command.as_ref().and_then(|cmd| {
+                        if programs::find(&cmd[0]).is_none() {
+                            return Some(BlockReason::ProgramMissing);
+                        }
+                        let elsewhere = place.is_some_and(|p| !commands::cleans(cmd, p));
+                        elsewhere.then_some(BlockReason::OtherFolder)
+                    })
                 };
                 let c = Candidate {
                     size,
-                    path,
+                    path: path.unwrap_or_else(|| rule.name.clone().into()),
                     kind: CandidateKind::GlobalCache,
                     rule_id: rule.id.clone(),
                     ecosystem: rule.id.split('.').next().unwrap_or(&rule.id).to_string(),
@@ -289,6 +312,7 @@ pub fn scan(
                     project_root: None,
                     project_modified: None,
                     project_dirty: false,
+                    recent: false,
                     regen: rule.regen.clone(),
                     command: rule.command.clone(),
                     block,
@@ -366,6 +390,7 @@ pub fn scan(
                 project_root: None,
                 project_modified: None,
                 project_dirty: false,
+                recent: false,
                 regen: None,
                 command: None,
                 block,
@@ -435,9 +460,11 @@ impl Walker<'_> {
         if !matched.is_empty() {
             let mut targets = Vec::new();
             for rule in &matched {
-                for a in &rule.artifacts {
-                    let mut p = dir.to_path_buf();
-                    p.extend(a.target.split('/'));
+                let found = rule
+                    .artifacts
+                    .iter()
+                    .flat_map(|a| a.find(dir).into_iter().map(move |(p, rel)| (a, p, rel)));
+                for (a, p, rel) in found {
                     if claimed.contains(&p) || !is_real_dir(&p) {
                         continue;
                     }
@@ -447,18 +474,22 @@ impl Walker<'_> {
                     if claimed.contains(&real) {
                         continue;
                     }
-                    if real != p {
-                        claimed.push(real);
+                    // What is only shown can have projects in it.
+                    if !a.report_only {
+                        if real != p {
+                            claimed.push(real);
+                        }
+                        claimed.push(p.clone());
                     }
-                    claimed.push(p.clone());
                     targets.push(FoundTarget {
                         path: p,
-                        rel: a.target.clone(),
+                        rel,
                         rule_id: rule.artifact_rule_id(a),
                         ecosystem: rule.id.clone(),
                         label: format!("{} – {}", rule.name, a.label),
                         risk: a.risk,
                         regen: a.regen.clone(),
+                        report_only: a.report_only,
                     });
                 }
             }

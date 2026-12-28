@@ -458,10 +458,16 @@ class CandidateTile extends StatelessWidget {
     final blocked = item.blocked != null;
     final selected = state.selected.contains(item.path);
     final notes = <String>[
-      if (item.blocked != null) 'Kept: ${item.blocked}',
+      if (item.reportOnly)
+        item.regen ?? 'Shown for its size only'
+      else if (blocked)
+        'Kept: ${item.blocked}',
+      if (item.recent && !blocked)
+        'Project changed ${formatAge(item.projectModified)}',
       if (item.command != null)
         'Runs `${item.command}` (size is an upper bound)',
-      if (item.regen != null) 'Comes back with: ${item.regen}',
+      if (item.regen != null && !item.reportOnly)
+        'Comes back with: ${item.regen}',
       if (item.kind == ItemKind.installer && !blocked) ...[
         shortPath(parentPath(item.path), state.home),
         'Changed ${formatAge(item.modified)}',
@@ -492,9 +498,12 @@ class CandidateTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          blocked
-              ? const Tag('Kept', color: Onyx.textMuted)
-              : RiskChip(item.risk),
+          if (blocked)
+            Tag(item.reportOnly ? 'Info' : 'Kept', color: Onyx.textMuted)
+          else ...[
+            RiskChip(item.risk),
+            if (item.recent) ...[const SizedBox(width: 6), const RecentTag()],
+          ],
         ],
       ),
       subtitle: Text(
@@ -503,7 +512,9 @@ class CandidateTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 12,
-          color: blocked ? Onyx.coral.withValues(alpha: 0.8) : Onyx.textMuted,
+          color: blocked && !item.reportOnly
+              ? Onyx.coral.withValues(alpha: 0.8)
+              : Onyx.textMuted,
         ),
       ),
       trailing: Row(
@@ -521,16 +532,43 @@ class CandidateTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: revealLabel,
-            icon: const Icon(Icons.folder_open_outlined, size: 18),
-            onPressed: () => revealPath(path: item.path),
-          ),
+          // Docker's caches have no folder to show.
+          if (item.path.contains(RegExp(r'[/\\]')))
+            IconButton(
+              tooltip: revealLabel,
+              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              onPressed: () => revealPath(path: item.path),
+            )
+          else
+            const SizedBox(width: 40),
         ],
       ),
       onTap: blocked ? null : () => state.toggle(item.path),
     );
   }
+}
+
+/// Marks a project that was changed lately.
+class RecentTag extends StatelessWidget {
+  const RecentTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Tooltip(
+    message:
+        'You changed this project lately, so nothing in it is selected for you',
+    child: Tag('Recent', color: Onyx.amber, icon: Icons.schedule),
+  );
+}
+
+/// The title of [item] in a list with [items]. Those that share a label get
+/// their folder name added; if that is shared too (e.g. Antigravity/Cache and
+/// Antigravity IDE/Cache), the parent folder as well.
+String titleAmong(CandidateItem item, List<CandidateItem> items) {
+  final same = items.where((x) => x.label == item.label).toList();
+  if (same.length == 1) return item.label;
+  final name = pathTail(item.path, 1);
+  final unique = same.where((x) => pathTail(x.path, 1) == name).length == 1;
+  return '${item.label} · ${unique ? name : pathTail(item.path, 2)}';
 }
 
 /// Rows separated by hairlines, inside one card.

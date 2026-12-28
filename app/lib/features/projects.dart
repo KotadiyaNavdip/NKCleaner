@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/engine.dart';
+import '../state/app_state.dart';
 import '../theme/onyx.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
@@ -22,14 +23,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final state = AppScope.of(context);
     final q = _query.toLowerCase();
     final groups = state.artifactsByProject.where((g) {
-      final total = g.value.fold<int>(0, (a, c) => a + c.reclaimableBytes);
+      final total = AppState.totalBytes(g.value);
       if (total < _minMb * 1000000) return false;
       if (_hideKept && g.value.every((c) => c.blocked != null)) return false;
       return q.isEmpty || g.key.toLowerCase().contains(q);
     }).toList();
     final shownBytes = groups.fold<int>(
       0,
-      (a, g) => a + g.value.fold<int>(0, (a, c) => a + c.reclaimableBytes),
+      (a, g) => g.value.every((c) => c.reportOnly)
+          ? a
+          : a + AppState.totalBytes(g.value),
     );
 
     return Column(
@@ -189,10 +192,15 @@ class _ProjectCard extends StatelessWidget {
     final selectedCount = cleanable
         .where((c) => state.selected.contains(c.path))
         .length;
-    final total = items.fold<int>(0, (a, c) => a + c.reclaimableBytes);
+    final total = AppState.totalBytes(items);
+    final recent = cleanable.any((c) => c.recent);
     final ecosystems = project?.ecosystems ?? [items.first.ecosystem];
     final modified = project?.modified ?? items.first.projectModified;
     final allKept = cleanable.isEmpty;
+    final kept = items.where((c) => c.blocked != null && !c.reportOnly);
+    final keptText = kept.isEmpty
+        ? 'only shown, not cleaned'
+        : 'kept: ${kept.first.blocked}';
     final anySelected = selectedCount > 0;
 
     return AnimatedContainer(
@@ -238,6 +246,7 @@ class _ProjectCard extends StatelessWidget {
                 Tag(ecosystemName(e), color: Onyx.gold),
                 const SizedBox(width: 6),
               ],
+              if (recent) ...[const RecentTag(), const SizedBox(width: 6)],
               if (project?.dirty ?? false)
                 const Tooltip(
                   message: 'Uncommitted changes in this project',
@@ -253,7 +262,7 @@ class _ProjectCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 3),
             child: Text(
               '${shortPath(root, state.home)} · edited ${formatAge(modified)}'
-              '${allKept ? ' · kept: ${items.first.blocked}' : ''}',
+              '${allKept ? ' · $keptText' : ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, color: Onyx.textMuted),

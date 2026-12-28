@@ -88,6 +88,20 @@ fn walk(dir: &Path, dev: Option<u64>, acc: &Acc, cancel: &AtomicBool) {
     subdirs.par_iter().for_each(|d| walk(d, dev, acc, cancel));
 }
 
+/// Measure a folder, or a single file.
+pub(crate) fn measure_file_or_dir(p: &Path, cancel: &AtomicBool) -> SizeInfo {
+    if crate::paths::is_real_dir(p) {
+        return measure(p, cancel);
+    }
+    let find = || {
+        let mut entries = std::fs::read_dir(p.parent()?).ok()?.flatten();
+        let entry = entries.find(|e| Some(e.file_name().as_os_str()) == p.file_name())?;
+        let md = entry.metadata().ok()?;
+        Some(measure_file(&entry, &md))
+    };
+    find().unwrap_or_default()
+}
+
 /// Measure one file. A file with other hard links frees nothing.
 pub(crate) fn measure_file(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> SizeInfo {
     let u = file_usage(entry, md);

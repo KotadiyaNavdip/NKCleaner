@@ -2,9 +2,11 @@
 //! binary, and users can add their own files to extend or override them.
 
 use crate::model::Risk;
-use crate::paths::{canonical_or_same, current_os, is_real_dir, BaseDirs};
+use crate::paths::{
+    canonical, canonical_or_same, current_os, is_real_dir, is_within, matching, BaseDirs,
+};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const BUILTIN_PROJECTS: &str = include_str!("../rules/projects.toml");
@@ -13,12 +15,44 @@ const BUILTIN_AI_TOOLS: &str = include_str!("../rules/ai_tools.toml");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Artifact {
-    /// Path relative to the project root. May contain `/` (e.g. `ios/Pods`).
+    /// Path relative to the project root. May contain `/` (e.g. `ios/Pods`),
+    /// and one `*` in the last name (e.g. `cmake-build-*`).
     pub target: String,
     pub label: String,
     pub risk: Risk,
     #[serde(default)]
     pub regen: Option<String>,
+    /// Show how much space it takes, and never clean it.
+    #[serde(default)]
+    pub report_only: bool,
+}
+
+impl Artifact {
+    /// Where the target is in `project`, and its path relative to it. Without
+    /// a `*` this does not check that it exists.
+    pub fn find(&self, project: &Path) -> Vec<(PathBuf, String)> {
+        let (folder, name) = match self.target.rsplit_once('/') {
+            Some((folder, name)) => (Some(folder), name),
+            None => (None, self.target.as_str()),
+        };
+        let mut dir = project.to_path_buf();
+        dir.extend(folder.into_iter().flat_map(|f| f.split('/')));
+        if !name.contains('*') {
+            return vec![(dir.join(name), self.target.clone())];
+        }
+        matching(&dir, name)
+            .into_iter()
+            .filter_map(|p| {
+                let name = p.file_name()?.to_str()?;
+                // Git would read these as a pattern, and miss tracked files.
+                if name.contains(['*', '?', '[', ']', '\\']) {
+                    return None;
+                }
+                let rel = folder.map_or(name.to_string(), |f| format!("{f}/{name}"));
+                Some((p, rel))
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -93,15 +127,24 @@ pub struct CacheRule {
     pub name: String,
     #[serde(default)]
     pub os: Vec<String>,
+    /// Empty only for a `command` that cleans something without a folder of
+    /// its own, such as Docker's build cache.
+    #[serde(default)]
     pub paths: Vec<String>,
     /// Clean only these folders inside each path, when what lies next to them
     /// must stay.
     #[serde(default)]
     pub inside: Vec<String>,
-    /// Keep this many of the folders each path with a `*` finds, the ones
-    /// changed last.
+    /// Of the folders a `*` at the end finds in one place, keep this many, the
+    /// ones changed last. Those that a link points to are kept as well.
     #[serde(default)]
     pub keep_newest: Option<usize>,
+    /// The `*` also finds single files.
+    #[serde(default)]
+    pub files: bool,
+    /// Show how much space it takes, and never clean it.
+    #[serde(default)]
+    pub report_only: bool,
     pub risk: Risk,
     #[serde(default)]
     pub regen: Option<String>,
@@ -127,11 +170,11 @@ impl CacheRule {
         self.paths
             .iter()
             .flat_map(|t| {
-                let mut found = base.resolve(t);
-                if let Some(keep) = self.keep_newest {
-                    drop_newest(&mut found, keep);
+                let found = base.find(t, self.files);
+                match self.keep_newest {
+                    Some(keep) => old_versions(found, keep, &base.home),
+                    None => found,
                 }
-                found
             })
             .flat_map(|p| match self.inside.is_empty() {
                 true => vec![p],
@@ -147,15 +190,49 @@ impl CacheRule {
     }
 }
 
-/// Take the `keep` folders changed last off the list. One whose time cannot be
-/// read counts as new.
-fn drop_newest(folders: &mut Vec<PathBuf>, keep: usize) {
+/// `found` without the `keep` changed last in each folder, and without those a
+/// link points to. One whose time cannot be read counts as new.
+fn old_versions(found: Vec<PathBuf>, keep: usize, home: &Path) -> Vec<PathBuf> {
     let changed = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    folders.sort_by_cached_key(|p| {
-        let t = changed(p);
-        (t.is_none(), t, p.clone())
-    });
-    folders.truncate(folders.len().saturating_sub(keep));
+    let mut places: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+    for p in found {
+        let place = p.parent().unwrap_or(Path::new("")).to_path_buf();
+        places.entry(place).or_default().push(p);
+    }
+    let mut out = Vec::new();
+    for (place, mut versions) in places {
+        // A tool is started through `~/.local/bin/tool`, or marks the version
+        // in use with a link such as `current` next to them.
+        let linked: Vec<PathBuf> = [Some(place.as_path()), place.parent()]
+            .into_iter()
+            .flatten()
+            .map(Path::to_path_buf)
+            .chain([home.join(".local/bin")])
+            .flat_map(|dir| links_in(&dir))
+            .collect();
+        versions.sort_by_cached_key(|p| {
+            let t = changed(p);
+            (t.is_none(), t, p.clone())
+        });
+        versions.truncate(versions.len().saturating_sub(keep));
+        versions.retain(|v| {
+            let v = canonical_or_same(v);
+            !linked.iter().any(|l| is_within(l, &v))
+        });
+        out.extend(versions);
+    }
+    out
+}
+
+/// Where the links in `dir` lead.
+fn links_in(dir: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
+    rd.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_symlink()))
+        .filter_map(|e| canonical(&e.path()).ok())
+        .collect()
 }
 
 /// An AI tool. Its `data` folders are measured to show how much disk the tool
@@ -329,13 +406,35 @@ impl RuleSet {
                         &format!("target {:?} must not contain . or .. components", a.target),
                     ));
                 }
+                // Enough of the name must be given that it cannot be anything.
+                let (folder, name) = t.rsplit_once('/').unwrap_or(("", t));
+                let vague = name.find('*').is_some_and(|at| at < 3);
+                if folder.contains('*') || name.matches('*').count() > 1 || vague {
+                    return Err(bad(
+                        &p.id,
+                        &format!("target {:?}: only one * after at least 3 letters of the last name is allowed", a.target),
+                    ));
+                }
             }
         }
         for c in &self.caches {
+            if c.paths.is_empty() && c.command.is_none() {
+                return Err(bad(&c.id, "needs a path"));
+            }
+            if c.report_only && c.command.is_some() {
+                return Err(bad(&c.id, "report_only cannot have a command"));
+            }
             for t in &c.paths {
                 check_template(&c.id, t)?;
-                if c.keep_newest.is_some() && !t.contains('*') {
-                    return Err(bad(&c.id, "keep_newest needs a * in every path"));
+                let ends_open = t
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .is_some_and(|n| n.contains('*'));
+                if (c.keep_newest.is_some() || c.files) && !ends_open {
+                    return Err(bad(
+                        &c.id,
+                        "keep_newest and files need a * at the end of every path",
+                    ));
                 }
             }
             if c.inside.iter().any(|n| {
@@ -401,7 +500,8 @@ impl RuleSet {
 }
 
 /// A cache or tool path must sit below `~`, `{cache}`, `{local}` or
-/// `{config}`, name a folder below that base, and use at most one `*`, in its last component.
+/// `{config}` and name a folder below that base. Each name can have one `*`,
+/// but not the first of several.
 fn check_template(id: &str, t: &str) -> Result<(), RuleError> {
     let bad = |problem: String| RuleError::Invalid {
         id: id.to_string(),
@@ -419,9 +519,14 @@ fn check_template(id: &str, t: &str) -> Result<(), RuleError> {
     if rest.split(['/', '\\']).any(|s| s == ".." || s == ".") || rest.trim_matches('/').is_empty() {
         return Err(bad(format!("path {t:?} must name a folder below its base")));
     }
-    if rest.matches('*').count() > 1 || rest.rsplit('/').skip(1).any(|s| s.contains('*')) {
+    let mut names = rest.split(['/', '\\']);
+    let first = names.next().unwrap_or("");
+    // `~/*/build` would look in every folder of the user.
+    if first.contains('*') && names.any(|n| !n.is_empty())
+        || rest.split(['/', '\\']).any(|s| s.matches('*').count() > 1)
+    {
         return Err(bad(format!(
-            "path {t:?}: only one * in the last component is allowed"
+            "path {t:?}: a name can have one *, but not the first of several"
         )));
     }
     Ok(())
@@ -442,7 +547,9 @@ mod tests {
 
     #[test]
     fn rejects_escaping_targets() {
-        for t in ["../x", "/abs", "a/../b", ".", ""] {
+        for t in [
+            "../x", "/abs", "a/../b", ".", "", "*", "a*", "src*/x", "out-*-*",
+        ] {
             let toml = format!(
                 "[[project]]\nid='x'\nname='x'\nmarkers=['m']\n[[project.artifact]]\ntarget={t:?}\nlabel='l'\nrisk='safe'\n"
             );
@@ -453,7 +560,14 @@ mod tests {
 
     #[test]
     fn rejects_unanchored_or_root_cache_paths() {
-        for p in ["/Library/Caches", "~", "~/", "~/../x", "{cache}/a/*/b"] {
+        for p in [
+            "/Library/Caches",
+            "~",
+            "~/",
+            "~/../x",
+            "~/*/build",
+            "{cache}/a/*x*/b",
+        ] {
             let toml = format!("[[cache]]\nid='c'\nname='c'\npaths=[{p:?}]\nrisk='safe'\n");
             let set = RuleSet::parse(&toml, "t").unwrap();
             assert!(set.validate().is_err(), "path {p:?} should be rejected");
@@ -539,6 +653,57 @@ mod tests {
     }
 
     #[test]
+    fn old_versions_leave_out_the_newest_and_the_linked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = crate::paths::canonical(tmp.path()).unwrap();
+        let base = BaseDirs::rooted_at(&home);
+        let now = std::time::SystemTime::now();
+        let write = |p: &Path, days: u64| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "x").unwrap();
+            let time = now - std::time::Duration::from_secs(days * 86_400);
+            let f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
+            f.set_modified(time).unwrap();
+        };
+        let v = home.join(".local/share/claude/versions");
+        for (name, days) in [("2.1.9", 40), ("2.1.10", 30), ("2.1.11", 20), ("2.1.12", 1)] {
+            write(&v.join(name), days);
+        }
+        write(&v.join(".DS_Store"), 0);
+        let rules = RuleSet::builtin();
+        let rule = rules.cache("claude_code.versions").unwrap();
+        let at = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|n| v.join(n)).collect() };
+        assert_eq!(rule.resolve(&base), at(&["2.1.9", "2.1.10", "2.1.11"]));
+        #[cfg(unix)]
+        {
+            let bin = home.join(".local/bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::os::unix::fs::symlink(v.join("2.1.10"), bin.join("claude")).unwrap();
+            assert_eq!(rule.resolve(&base), at(&["2.1.9", "2.1.11"]));
+        }
+        // Each place keeps its own newest.
+        for p in ["arm64/1", "arm64/2", "x64/1"] {
+            let d = home.join("Library/Caches/copilot/pkg").join(p);
+            std::fs::create_dir_all(&d).unwrap();
+        }
+        let found = rules.cache("copilot.versions").unwrap().resolve(&base);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].parent().unwrap().ends_with("arm64"));
+    }
+
+    #[test]
+    fn a_target_can_name_several_folders() {
+        let t = tempfile::tempdir().unwrap();
+        for d in ["cmake-build-debug", "cmake-build-[x]", "cmake-old"] {
+            std::fs::create_dir(t.path().join(d)).unwrap();
+        }
+        let rules = RuleSet::builtin();
+        let (_, a) = rules.artifact("cmake:cmake-build-*").unwrap();
+        let name = "cmake-build-debug";
+        assert_eq!(a.find(t.path()), [(t.path().join(name), name.to_string())]);
+    }
+
+    #[test]
     fn cleans_only_the_named_folders_inside() {
         let tmp = tempfile::tempdir().unwrap();
         let base = BaseDirs::rooted_at(tmp.path());
@@ -560,6 +725,8 @@ mod tests {
             "inside=['']",
             "keep_newest=1",
             "command=[]",
+            "files=true",
+            "report_only=true\ncommand=['x']",
         ] {
             let toml =
                 format!("[[cache]]\nid='c'\nname='c'\npaths=['~/x']\nrisk='safe'\n{extra}\n");
@@ -588,7 +755,7 @@ mod tests {
     fn rejects_unknown_tool_and_bad_tool_paths() {
         let unknown = "[[cache]]\nid='c'\nname='c'\ntool='nope'\npaths=['~/x']\nrisk='safe'\n";
         assert!(RuleSet::parse(unknown, "t").unwrap().validate().is_err());
-        for p in ["/abs", "~", "~/../x", "{local}/a/*/b"] {
+        for p in ["/abs", "~", "~/../x", "{local}/*/b"] {
             let toml = format!("[[tool]]\nid='t'\nname='t'\ndata=[{p:?}]\n");
             let set = RuleSet::parse(&toml, "t").unwrap();
             assert!(
@@ -650,7 +817,12 @@ mod tests {
         for c in &on_os {
             for t in &c.paths {
                 for version in ["2026.1", "2026.2", "2026.3"] {
-                    let d = base.expand(&t.replace('*', version));
+                    // Versions are the last `*`.
+                    let t = match t.rsplit_once('*') {
+                        Some((a, b)) => format!("{}{version}{b}", a.replace('*', "one")),
+                        None => t.clone(),
+                    };
+                    let d = base.expand(&t);
                     std::fs::create_dir_all(&d).unwrap();
                     for name in &c.inside {
                         std::fs::create_dir_all(d.join(name)).unwrap();
@@ -661,7 +833,11 @@ mod tests {
         let guard = crate::guard::Guard::new(&base.home);
         for c in &on_os {
             let found = c.resolve(base);
-            assert!(!found.is_empty(), "{} resolves to nothing", c.id);
+            let no_folder = c.paths.is_empty();
+            assert_eq!(found.is_empty(), no_folder, "{} finds {found:?}", c.id);
+            if c.report_only {
+                continue;
+            }
             for p in found {
                 assert_eq!(guard.check(&p, None).err(), None, "{}: {p:?}", c.id);
                 for keep in installed {
@@ -692,6 +868,12 @@ mod tests {
                 home.join("AppData/Roaming/Code/User"),
                 home.join("AppData/Roaming/Claude/config"),
                 local.join("Packages/Claude_x/LocalCache"),
+                local.join("Microsoft/Credentials"),
+                local.join("Mozilla/Firefox/Profiles"),
+                local.join("pypoetry/Cache/virtualenvs"),
+                local.join("deno/location_data"),
+                home.join("AppData/Roaming/VSCodium/User"),
+                home.join("go/bin"),
             ],
         );
     }
@@ -708,6 +890,11 @@ mod tests {
                 home.join(".local/share/pnpm/global"),
                 home.join(".cache/JetBrains/IntelliJIdea2026.1/LocalHistory"),
                 home.join(".cache/Homebrew/api"),
+                home.join(".cache/pypoetry/virtualenvs"),
+                home.join(".cache/deno/location_data"),
+                home.join(".local/share/opencode/repos"),
+                home.join(".rustup/toolchains"),
+                home.join("go/bin"),
                 home.join(".local/bin"),
                 home.join(".config/Code/User"),
                 home.join(".config/Cursor/User"),
@@ -734,6 +921,10 @@ mod tests {
                 caches.join("Google/Chrome"),
                 caches.join("Homebrew/api"),
                 home.join("Library/pnpm/global"),
+                caches.join("pypoetry/virtualenvs"),
+                caches.join("deno/location_data"),
+                home.join(".bun/bin"),
+                home.join("Library/Application Support/Kiro/User"),
                 home.join("Library/Application Support/Code/User"),
                 home.join("Library/Application Support/Claude/config"),
             ],

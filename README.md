@@ -79,9 +79,11 @@ label:
 | **Safe** | Your tools rebuild it by themselves | Yes |
 | **Caution** | It comes back, but needs a download or a reinstall | No |
 | **Review** | It may not come back, such as Xcode archives, chat history or a file you downloaded | No |
-| **Kept** | NKCleaner won't clean it: git tracks files in it, you edited the project in the last 7 days, or you protected the folder | Can't be selected |
+| **Recent** | You edited this project in the last 7 days. You can still pick it | No |
+| **Kept** | NKCleaner won't clean it: git tracks files in it, a program is using it, or you protected the folder | Can't be selected |
+| **Info** | Only shown, because it takes a lot of space. The line under it says how to make it smaller | Can't be selected |
 
-![The Projects page with one project open and one project kept](docs/images/projects.png)
+![The Projects page with one project open and one recent project](docs/images/projects.png)
 
 ### 3. Review and clean
 
@@ -117,10 +119,10 @@ restore items, and common questions.
 
 ## Known limits
 
-- It checks if AI apps and, on Windows and Ubuntu, VS Code are open before it
-  cleans their caches, and on Windows JetBrains IDEs too. Close other editors
-  and simulators yourself.
-- Docker is not covered.
+- It checks if AI apps, Xcode, VS Code and JetBrains IDEs are open before it
+  cleans their caches. Close other editors and simulators yourself.
+- For Docker, only the build cache and images without a name can be cleaned, and
+  only while Docker is running on your computer.
 
 Planned: a full-disk view with large files and duplicates, scheduled scans and a
 menu-bar icon, signed macOS and Windows apps, and a Windows ARM64 build.

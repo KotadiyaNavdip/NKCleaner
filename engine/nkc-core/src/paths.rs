@@ -83,60 +83,81 @@ impl BaseDirs {
         }
     }
 
+    /// The folder a template starts in, and the rest of it.
+    fn split<'t>(&self, template: &'t str) -> (PathBuf, &'t str) {
+        for (token, base) in [
+            ("~", &self.home),
+            ("{cache}", &self.cache),
+            ("{local}", &self.local),
+            ("{config}", &self.config),
+        ] {
+            if let Some(rest) = template.strip_prefix(token) {
+                return (base.clone(), rest);
+            }
+        }
+        (PathBuf::new(), template)
+    }
+
     /// Expand `~`, `{cache}`, `{local}` and `{config}` at the start of a template.
     pub fn expand(&self, template: &str) -> PathBuf {
-        let (base, rest) = if let Some(r) = template.strip_prefix("~") {
-            (&self.home, r)
-        } else if let Some(r) = template.strip_prefix("{cache}") {
-            (&self.cache, r)
-        } else if let Some(r) = template.strip_prefix("{local}") {
-            (&self.local, r)
-        } else if let Some(r) = template.strip_prefix("{config}") {
-            (&self.config, r)
-        } else {
+        let (mut p, rest) = self.split(template);
+        if p.as_os_str().is_empty() {
             return PathBuf::from(template);
-        };
-        let rest = rest.trim_start_matches(['/', '\\']);
-        let mut p = base.clone();
-        for part in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {
-            p.push(part);
         }
+        p.extend(rest.split(['/', '\\']).filter(|s| !s.is_empty()));
         p
     }
 
-    /// Expand a template and resolve a `*` wildcard in its final component to
-    /// the existing directories it matches. Returns only existing, non-symlink
-    /// directories.
+    /// The existing folders a template names. A `*` stands for any part of one
+    /// name. Leaves out symlinks.
     pub fn resolve(&self, template: &str) -> Vec<PathBuf> {
-        let p = self.expand(template);
-        let name = match p.file_name().and_then(|n| n.to_str()) {
-            Some(n) => n.to_string(),
-            None => return vec![],
-        };
-        if !name.contains('*') {
-            return if is_real_dir(&p) { vec![p] } else { vec![] };
+        self.find(template, false)
+    }
+
+    /// Like [`Self::resolve`], and with `files` also single files.
+    pub(crate) fn find(&self, template: &str, files: bool) -> Vec<PathBuf> {
+        let (base, rest) = self.split(template);
+        let mut found = vec![base];
+        for part in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {
+            found = match part.contains('*') {
+                false => found.into_iter().map(|p| p.join(part)).collect(),
+                true => found.iter().flat_map(|p| matching(p, part)).collect(),
+            };
         }
-        let Some(parent) = p.parent() else {
-            return vec![];
-        };
-        let (prefix, suffix) = name.split_once('*').unwrap();
-        let Ok(rd) = std::fs::read_dir(parent) else {
-            return vec![];
-        };
-        let mut out: Vec<PathBuf> = rd
-            .filter_map(Result::ok)
-            .filter(|e| {
-                let n = e.file_name();
-                let n = n.to_string_lossy();
-                n.len() >= prefix.len() + suffix.len()
-                    && n.starts_with(prefix)
-                    && n.ends_with(suffix)
-            })
-            .map(|e| e.path())
-            .filter(|p| is_real_dir(p))
-            .collect();
-        out.sort();
-        out
+        found.retain(|p| {
+            std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() || files && m.is_file())
+        });
+        found
+    }
+}
+
+/// What in `dir` has a name that matches `pattern`, sorted. Hidden files are
+/// left out unless the pattern says so: programs leave them anywhere.
+pub(crate) fn matching(dir: &Path, pattern: &str) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
+    let mut out: Vec<PathBuf> = rd
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            let hidden = name.starts_with('.') && !pattern.starts_with('.');
+            name_matches(pattern, &name) && !(hidden && e.file_type().map_or(true, |t| !t.is_dir()))
+        })
+        .map(|e| e.path())
+        .collect();
+    out.sort();
+    out
+}
+
+/// Does `name` match `pattern`, in which one `*` stands for any text?
+pub(crate) fn name_matches(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('*') {
+        None => name == pattern,
+        Some((start, end)) => {
+            name.len() >= start.len() + end.len() && name.starts_with(start) && name.ends_with(end)
+        }
     }
 }
 

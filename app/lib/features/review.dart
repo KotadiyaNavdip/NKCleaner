@@ -19,6 +19,10 @@ class ReviewPage extends StatelessWidget {
     final lost = state.selectedItems
         .where((c) => c.risk == RiskLevel.review && c.command == null)
         .toList();
+    final recent = {
+      for (final c in state.selectedItems)
+        if (c.recent) c.projectRoot,
+    }.length;
     final quit = await state.appsToQuit();
     if (!context.mounted) return;
     final ok = await showDialog<bool>(
@@ -76,6 +80,17 @@ class ReviewPage extends StatelessWidget {
                     'and ${lost.length - 6} more',
                     style: const TextStyle(color: Onyx.textMuted),
                   ),
+              ],
+              if (recent > 0) ...[
+                const SizedBox(height: 10),
+                Text(
+                  recent == 1
+                      ? 'You changed one of these projects lately. Its next '
+                            'build takes longer.'
+                      : 'You changed $recent of these projects lately. Their '
+                            'next builds take longer.',
+                  style: const TextStyle(color: Onyx.amber, height: 1.4),
+                ),
               ],
               if (quit.isNotEmpty) ...[
                 const SizedBox(height: 10),

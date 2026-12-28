@@ -944,9 +944,9 @@ class _RiskTiles extends StatelessWidget {
       ),
       (
         Onyx.coral,
-        'Kept',
-        state.keptBytes,
-        'Git-tracked or recently edited',
+        'Recent or kept',
+        state.recentBytes + state.keptBytes,
+        '${formatBytes(state.recentBytes)} in recent projects, yours to pick',
         Onyx.textMuted,
       ),
     ];
@@ -1118,7 +1118,7 @@ class _HowItWorks extends StatelessWidget {
       (
         Icons.shield_outlined,
         'Check',
-        'Keeps anything git-tracked or edited in the last 7 days.',
+        'Keeps anything git-tracked or in use. Recent projects wait for you to pick them.',
       ),
       (
         Icons.fact_check_outlined,

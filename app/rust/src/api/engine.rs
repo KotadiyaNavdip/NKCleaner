@@ -15,7 +15,7 @@ use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::status::{Monitor, ProcessUse, Status, FIRST_WAIT};
-use nkc_core::{Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
+use nkc_core::{BlockReason, Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -124,11 +124,15 @@ pub struct CandidateItem {
     pub project_root: Option<String>,
     pub project_modified: Option<i64>,
     pub project_dirty: bool,
+    /// The project was changed lately: only cleaned if the user picks it.
+    pub recent: bool,
     pub regen: Option<String>,
     /// Tool command run instead of trashing; size is then an upper bound.
     pub command: Option<String>,
     /// Why it cannot be cleaned, if blocked.
     pub blocked: Option<String>,
+    /// Shown for its size only. `regen` says how to make it smaller.
+    pub report_only: bool,
     /// The AI tool this cache belongs to, if any (a tool id).
     pub tool: Option<String>,
     /// When the file was last changed, for installers.
@@ -243,9 +247,11 @@ fn candidate_item(c: &Candidate) -> CandidateItem {
         project_root: c.project_root.as_deref().map(s),
         project_modified: c.project_modified,
         project_dirty: c.project_dirty,
+        recent: c.recent,
         regen: c.regen.clone(),
         command: c.command.as_ref().map(|v| v.join(" ")),
         blocked: c.block.map(|b| b.describe().to_string()),
+        report_only: c.block == Some(BlockReason::ReportOnly),
         tool: c.tool.clone(),
         modified: c.modified,
     }

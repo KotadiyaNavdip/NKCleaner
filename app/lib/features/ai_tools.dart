@@ -134,19 +134,6 @@ class _ToolCard extends StatelessWidget {
         .where((c) => c.blocked == null && !AiToolsPage._safe(c))
         .fold<int>(0, (a, c) => a + c.reclaimableBytes);
     final anySelected = items.any((c) => state.selected.contains(c.path));
-    // Rows that share a label get their folder name added; if that is
-    // shared too (e.g. Antigravity/Cache and Antigravity IDE/Cache), the
-    // parent folder as well.
-    String tail(CandidateItem c, int n) => pathTail(c.path, n);
-
-    int count(String Function(CandidateItem) key, CandidateItem c) =>
-        items.where((x) => key(x) == key(c)).length;
-    String titleOf(CandidateItem c) {
-      if (count((x) => x.label, c) == 1) return c.label;
-      final one = count((x) => '${x.label}\n${tail(x, 1)}', c) == 1;
-      return '${c.label} · ${tail(c, one ? 1 : 2)}';
-    }
-
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
@@ -248,7 +235,11 @@ class _ToolCard extends StatelessWidget {
               child: Column(
                 children: [
                   for (final c in items)
-                    CandidateTile(item: c, title: titleOf(c), dense: true),
+                    CandidateTile(
+                      item: c,
+                      title: titleAmong(c, items),
+                      dense: true,
+                    ),
                 ],
               ),
             ),

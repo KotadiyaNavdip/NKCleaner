@@ -1005,8 +1005,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CandidateItem dco_decode_candidate_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return CandidateItem(
       path: dco_decode_String(arr[0]),
       kind: dco_decode_item_kind(arr[1]),
@@ -1020,11 +1020,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       projectRoot: dco_decode_opt_String(arr[9]),
       projectModified: dco_decode_opt_box_autoadd_i_64(arr[10]),
       projectDirty: dco_decode_bool(arr[11]),
-      regen: dco_decode_opt_String(arr[12]),
-      command: dco_decode_opt_String(arr[13]),
-      blocked: dco_decode_opt_String(arr[14]),
-      tool: dco_decode_opt_String(arr[15]),
-      modified: dco_decode_opt_box_autoadd_i_64(arr[16]),
+      recent: dco_decode_bool(arr[12]),
+      regen: dco_decode_opt_String(arr[13]),
+      command: dco_decode_opt_String(arr[14]),
+      blocked: dco_decode_opt_String(arr[15]),
+      reportOnly: dco_decode_bool(arr[16]),
+      tool: dco_decode_opt_String(arr[17]),
+      modified: dco_decode_opt_box_autoadd_i_64(arr[18]),
     );
   }
 
@@ -1597,9 +1599,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_projectRoot = sse_decode_opt_String(deserializer);
     var var_projectModified = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_projectDirty = sse_decode_bool(deserializer);
+    var var_recent = sse_decode_bool(deserializer);
     var var_regen = sse_decode_opt_String(deserializer);
     var var_command = sse_decode_opt_String(deserializer);
     var var_blocked = sse_decode_opt_String(deserializer);
+    var var_reportOnly = sse_decode_bool(deserializer);
     var var_tool = sse_decode_opt_String(deserializer);
     var var_modified = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CandidateItem(
@@ -1615,9 +1619,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       projectRoot: var_projectRoot,
       projectModified: var_projectModified,
       projectDirty: var_projectDirty,
+      recent: var_recent,
       regen: var_regen,
       command: var_command,
       blocked: var_blocked,
+      reportOnly: var_reportOnly,
       tool: var_tool,
       modified: var_modified,
     );
@@ -2350,9 +2356,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.projectRoot, serializer);
     sse_encode_opt_box_autoadd_i_64(self.projectModified, serializer);
     sse_encode_bool(self.projectDirty, serializer);
+    sse_encode_bool(self.recent, serializer);
     sse_encode_opt_String(self.regen, serializer);
     sse_encode_opt_String(self.command, serializer);
     sse_encode_opt_String(self.blocked, serializer);
+    sse_encode_bool(self.reportOnly, serializer);
     sse_encode_opt_String(self.tool, serializer);
     sse_encode_opt_box_autoadd_i_64(self.modified, serializer);
   }

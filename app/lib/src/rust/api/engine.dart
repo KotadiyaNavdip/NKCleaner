@@ -245,6 +245,9 @@ class CandidateItem {
   final String? projectRoot;
   final PlatformInt64? projectModified;
   final bool projectDirty;
+
+  /// The project was changed lately: only cleaned if the user picks it.
+  final bool recent;
   final String? regen;
 
   /// Tool command run instead of trashing; size is then an upper bound.
@@ -252,6 +255,9 @@ class CandidateItem {
 
   /// Why it cannot be cleaned, if blocked.
   final String? blocked;
+
+  /// Shown for its size only. `regen` says how to make it smaller.
+  final bool reportOnly;
 
   /// The AI tool this cache belongs to, if any (a tool id).
   final String? tool;
@@ -272,9 +278,11 @@ class CandidateItem {
     this.projectRoot,
     this.projectModified,
     required this.projectDirty,
+    required this.recent,
     this.regen,
     this.command,
     this.blocked,
+    required this.reportOnly,
     this.tool,
     this.modified,
   });
@@ -293,9 +301,11 @@ class CandidateItem {
       projectRoot.hashCode ^
       projectModified.hashCode ^
       projectDirty.hashCode ^
+      recent.hashCode ^
       regen.hashCode ^
       command.hashCode ^
       blocked.hashCode ^
+      reportOnly.hashCode ^
       tool.hashCode ^
       modified.hashCode;
 
@@ -316,9 +326,11 @@ class CandidateItem {
           projectRoot == other.projectRoot &&
           projectModified == other.projectModified &&
           projectDirty == other.projectDirty &&
+          recent == other.recent &&
           regen == other.regen &&
           command == other.command &&
           blocked == other.blocked &&
+          reportOnly == other.reportOnly &&
           tool == other.tool &&
           modified == other.modified;
 }

@@ -12,7 +12,7 @@ class CachesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final items = state.caches;
-    final measured = items.where((c) => c.command == null);
+    final measured = items.where((c) => c.command == null && !c.reportOnly);
     final total = measured.fold<int>(0, (a, c) => a + c.reclaimableBytes);
     final selectedHere = items.where((c) => state.selected.contains(c.path));
     final cleanable = items.where((c) => c.blocked == null).toList();
@@ -92,7 +92,10 @@ class CachesPage extends StatelessWidget {
                       const SizedBox(height: 16),
                     ],
                     CardList(
-                      children: [for (final c in items) CandidateTile(item: c)],
+                      children: [
+                        for (final c in items)
+                          CandidateTile(item: c, title: titleAmong(c, items)),
+                      ],
                     ),
                   ],
                 ),

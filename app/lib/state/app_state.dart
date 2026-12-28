@@ -114,12 +114,15 @@ class AppState extends ChangeNotifier {
   bool get hasResults => summary != null || candidates.isNotEmpty;
 
   static bool preselect(CandidateItem c) =>
-      c.blocked == null && c.risk == RiskLevel.safe && c.command == null;
+      suggested(c) && c.risk == RiskLevel.safe && c.command == null;
 
-  Iterable<CandidateItem> get _cleanable =>
-      candidates.values.where((c) => c.blocked == null);
+  /// Whether to count an item and offer it in bulk. Projects changed lately
+  /// are left out: they can only be picked one by one.
+  static bool suggested(CandidateItem c) => c.blocked == null && !c.recent;
 
-  int recoverable(RiskLevel max) => _cleanable
+  Iterable<CandidateItem> get _suggested => candidates.values.where(suggested);
+
+  int recoverable(RiskLevel max) => _suggested
       .where((c) => c.risk.index <= max.index && c.command == null)
       .fold(0, (a, c) => a + c.reclaimableBytes);
 
@@ -186,16 +189,25 @@ class AppState extends ChangeNotifier {
     for (final l in m.values) {
       l.sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
     }
-    int total(List<CandidateItem> l) =>
-        l.fold(0, (a, c) => a + c.reclaimableBytes);
+    int total(List<CandidateItem> l) => totalBytes(l);
     return m.entries.toList()
       ..sort((a, b) => total(b.value).compareTo(total(a.value)));
   }
 
-  /// Cleanable bytes per ecosystem (artifacts) plus one "caches" bucket.
+  /// The size of [items]. What is only shown does not count next to others, as
+  /// it can hold some of them.
+  static int totalBytes(List<CandidateItem> items) {
+    final own = items.where((c) => !c.reportOnly).toList();
+    return (own.isEmpty ? items : own).fold(
+      0,
+      (a, c) => a + c.reclaimableBytes,
+    );
+  }
+
+  /// Suggested bytes per ecosystem (artifacts) plus one "caches" bucket.
   Map<String, int> get breakdown {
     final m = <String, int>{};
-    for (final c in _cleanable) {
+    for (final c in _suggested) {
       if (c.command != null) continue;
       final key = _bucket(c);
       m[key] = (m[key] ?? 0) + c.reclaimableBytes;
@@ -205,20 +217,25 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Cleanable bytes at exactly [risk] (tool-command items excluded).
-  int bytesAt(RiskLevel risk) => _cleanable
+  /// Suggested bytes at exactly [risk] (tool-command items excluded).
+  int bytesAt(RiskLevel risk) => _suggested
       .where((c) => c.risk == risk && c.command == null)
       .fold(0, (a, c) => a + c.reclaimableBytes);
 
-  /// Bytes the safety checks kept (git-tracked, recently edited, guarded).
+  /// Bytes in projects changed lately, which the user can still pick.
+  int get recentBytes => candidates.values
+      .where((c) => c.recent && c.blocked == null)
+      .fold(0, (a, c) => a + c.reclaimableBytes);
+
+  /// Bytes the safety checks kept (git-tracked, in use, guarded).
   int get keptBytes => candidates.values
-      .where((c) => c.blocked != null)
+      .where((c) => c.blocked != null && !c.reportOnly)
       .fold(0, (a, c) => a + c.reclaimableBytes);
 
   /// Item count per [breakdown] key.
   Map<String, int> get breakdownCounts {
     final m = <String, int>{};
-    for (final c in _cleanable) {
+    for (final c in _suggested) {
       if (c.command != null) continue;
       final key = _bucket(c);
       m[key] = (m[key] ?? 0) + 1;
@@ -254,7 +271,7 @@ class AppState extends ChangeNotifier {
     selected
       ..clear()
       ..addAll(
-        _cleanable
+        _suggested
             .where((c) => c.risk.index <= max.index && c.command == null)
             .map((c) => c.path),
       );
