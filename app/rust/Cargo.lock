@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "nkc-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "dirs",
  "dunce",
@@ -857,7 +857,7 @@ checksum = "c08c74e62047bb2de4ff487b251e4a92e24f48745648451635cec7d591162d9f"
 
 [[package]]
 name = "rust_lib_nkcleaner"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "dirs",

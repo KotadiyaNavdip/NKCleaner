@@ -1,0 +1,476 @@
+# What browsers, other apps and the system leave behind, on the System junk
+# page. See docs/rules.md. Never listed here: cookies, history, passwords,
+# extensions and what websites or apps store to work without a network.
+#
+# Where browsers keep caches: Chromium's docs/user_data_dir.md and
+# chrome_paths_*.cc. macOS and Linux have a cache folder outside the profile; on
+# Windows it is inside, so there only the folders named in `inside` are cleaned.
+
+# --- Browsers ---
+
+[[cache]]
+id = "browser.chrome"
+name = "Chrome cache"
+group = "system"
+os = ["macos"]
+paths = [
+  "{cache}/Google/Chrome",
+  "{cache}/Google/Chrome Beta",
+  "{cache}/Google/Chrome Dev",
+  "{cache}/Google/Chrome Canary",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Chrome first"
+quit_first = [
+  { app = "Chrome", process = "Google Chrome" },
+  { app = "Chrome", process = "Google Chrome Beta" },
+  { app = "Chrome", process = "Google Chrome Dev" },
+  { app = "Chrome", process = "Google Chrome Canary" },
+]
+
+[[cache]]
+id = "browser.chrome.linux"
+name = "Chrome cache"
+group = "system"
+os = ["linux"]
+paths = [
+  "{cache}/google-chrome",
+  "{cache}/google-chrome-beta",
+  "{cache}/google-chrome-unstable",
+  "~/.var/app/com.google.Chrome/cache/google-chrome",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Chrome first"
+quit_first = [{ app = "Chrome", process = "chrome" }]
+
+[[cache]]
+id = "browser.chrome.windows"
+name = "Chrome cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Google/Chrome*/User Data/*"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Chrome first"
+quit_first = [{ app = "Chrome", process = "chrome" }]
+
+[[cache]]
+id = "browser.chromium"
+name = "Chromium cache"
+group = "system"
+os = ["macos", "linux"]
+paths = [
+  "{cache}/Chromium",
+  "{cache}/chromium",
+  "~/snap/chromium/common/.cache/chromium",
+  "~/.var/app/org.chromium.Chromium/cache/chromium",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Chromium first"
+quit_first = [
+  "Chromium",
+  { app = "Chromium", process = "chromium-browser" },
+  { app = "Chromium or Chrome", process = "chrome" },
+]
+
+[[cache]]
+id = "browser.chromium.windows"
+name = "Chromium cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Chromium/User Data/*"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Chromium first"
+quit_first = [{ app = "Chromium or Chrome", process = "chrome" }]
+
+[[cache]]
+id = "browser.edge"
+name = "Edge cache"
+group = "system"
+os = ["macos", "linux"]
+paths = [
+  "{cache}/Microsoft Edge",
+  "{cache}/microsoft-edge",
+  "~/.var/app/com.microsoft.Edge/cache/microsoft-edge",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Edge first"
+quit_first = [
+  { app = "Edge", process = "Microsoft Edge" },
+  { app = "Edge", process = "msedge" },
+]
+
+[[cache]]
+id = "browser.edge.windows"
+name = "Edge cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Microsoft/Edge*/User Data/*"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Edge first"
+quit_first = [{ app = "Edge", process = "msedge" }]
+
+[[cache]]
+id = "browser.brave"
+name = "Brave cache"
+group = "system"
+os = ["macos", "linux"]
+paths = [
+  "{cache}/BraveSoftware/Brave-Browser",
+  "~/.var/app/com.brave.Browser/cache/BraveSoftware/Brave-Browser",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Brave first"
+quit_first = [
+  { app = "Brave", process = "Brave Browser" },
+  { app = "Brave", process = "brave" },
+]
+
+[[cache]]
+id = "browser.brave.windows"
+name = "Brave cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/BraveSoftware/Brave-Browser*/User Data/*"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Brave first"
+quit_first = [{ app = "Brave", process = "brave" }]
+
+[[cache]]
+id = "browser.vivaldi"
+name = "Vivaldi cache"
+group = "system"
+os = ["macos", "linux"]
+paths = ["{cache}/Vivaldi", "{cache}/vivaldi"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Vivaldi first"
+quit_first = ["Vivaldi", { app = "Vivaldi", process = "vivaldi-bin" }]
+
+[[cache]]
+id = "browser.vivaldi.windows"
+name = "Vivaldi cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Vivaldi/User Data/*"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Vivaldi first"
+quit_first = ["Vivaldi"]
+
+[[cache]]
+id = "browser.opera"
+name = "Opera cache"
+group = "system"
+os = ["macos", "linux"]
+paths = ["{cache}/com.operasoftware.Opera", "{cache}/opera"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Opera first"
+quit_first = ["Opera"]
+
+[[cache]]
+id = "browser.arc"
+name = "Arc cache"
+group = "system"
+os = ["macos"]
+paths = ["{cache}/Arc"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Arc first"
+quit_first = ["Arc"]
+
+[[cache]]
+id = "browser.firefox"
+name = "Firefox cache"
+group = "system"
+os = ["macos"]
+paths = ["{cache}/Firefox"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Firefox first"
+quit_first = ["Firefox"]
+
+[[cache]]
+id = "browser.firefox.linux"
+name = "Firefox cache"
+group = "system"
+os = ["linux"]
+paths = [
+  "{cache}/mozilla/firefox",
+  "~/snap/firefox/common/.cache/mozilla/firefox",
+  "~/.var/app/org.mozilla.firefox/cache/mozilla/firefox",
+]
+risk = "safe"
+regen = "Pages load from the internet again; quit Firefox first"
+quit_first = ["Firefox", { app = "Firefox", process = "firefox-bin" }]
+
+[[cache]]
+id = "browser.firefox.windows"
+name = "Firefox cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Mozilla/Firefox/Profiles/*"]
+inside = ["cache2"]
+risk = "safe"
+regen = "Pages load from the internet again; quit Firefox first"
+quit_first = ["Firefox"]
+
+# --- Other apps ---
+
+[[cache]]
+id = "app.thunderbird"
+name = "Thunderbird cache"
+group = "system"
+os = ["macos", "linux"]
+paths = ["{cache}/Thunderbird", "{cache}/thunderbird"]
+risk = "safe"
+regen = "Thunderbird makes it again; quit Thunderbird first"
+quit_first = ["Thunderbird", { app = "Thunderbird", process = "thunderbird-bin" }]
+
+[[cache]]
+id = "app.thunderbird.windows"
+name = "Thunderbird cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Thunderbird/Profiles/*"]
+inside = ["cache2"]
+risk = "safe"
+regen = "Thunderbird makes it again; quit Thunderbird first"
+quit_first = ["Thunderbird"]
+
+# Apps made with Electron keep a browser cache next to their data.
+
+[[cache]]
+id = "app.slack"
+name = "Slack cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Slack"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Slack downloads it again; quit Slack first"
+quit_first = ["Slack"]
+
+[[cache]]
+id = "app.discord"
+name = "Discord cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/discord"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Discord downloads it again; quit Discord first"
+quit_first = ["Discord"]
+
+[[cache]]
+id = "app.linear"
+name = "Linear cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Linear"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Linear downloads it again; quit Linear first"
+quit_first = ["Linear"]
+
+[[cache]]
+id = "app.asana"
+name = "Asana cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Asana"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Asana downloads it again; quit Asana first"
+quit_first = ["Asana"]
+
+[[cache]]
+id = "app.clickup"
+name = "ClickUp cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/ClickUp"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "ClickUp downloads it again; quit ClickUp first"
+quit_first = ["ClickUp"]
+
+[[cache]]
+id = "app.notion"
+name = "Notion cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Notion"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Notion downloads it again; quit Notion first"
+quit_first = ["Notion"]
+
+[[cache]]
+id = "app.postman"
+name = "Postman cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Postman"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "Postman downloads it again; quit Postman first"
+quit_first = ["Postman"]
+
+[[cache]]
+id = "app.github_desktop"
+name = "GitHub Desktop cache"
+group = "system"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/GitHub Desktop"]
+inside = ["Cache", "Code Cache", "GPUCache"]
+risk = "safe"
+regen = "GitHub Desktop downloads it again; quit GitHub Desktop first"
+quit_first = ["GitHub Desktop", { app = "GitHub Desktop", process = "GitHubDesktop" }]
+
+# electron-updater keeps the last update it downloaded.
+[[cache]]
+id = "app.updates"
+name = "Downloaded app update"
+group = "system"
+os = ["macos", "linux"]
+paths = ["{cache}/*-updater"]
+risk = "safe"
+regen = "The app downloads its next update in full"
+
+[[cache]]
+id = "app.updates.windows"
+name = "Downloaded app update"
+group = "system"
+os = ["windows"]
+paths = ["{local}/*-updater"]
+inside = ["pending"]
+risk = "safe"
+regen = "The app downloads its next update in full"
+
+# --- Logs and temporary files ---
+
+[[cache]]
+id = "system.logs"
+name = "App logs older than 30 days"
+group = "system"
+os = ["macos"]
+paths = ["~/Library/Logs", "~/Library/Logs/DiagnosticReports"]
+older_than_days = 30
+risk = "review"
+regen = "Not regenerable: only useful to look into an old problem"
+
+[[cache]]
+id = "system.temp"
+name = "Temporary files older than 7 days"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Temp"]
+older_than_days = 7
+risk = "caution"
+regen = "Programs make new ones when they need them"
+
+[[cache]]
+id = "system.crash_reports"
+name = "Crash reports older than 7 days"
+group = "system"
+os = ["windows"]
+paths = [
+  "{local}/CrashDumps",
+  "{local}/Microsoft/Windows/WER/ReportArchive",
+  "{local}/Microsoft/Windows/WER/ReportQueue",
+]
+older_than_days = 7
+risk = "review"
+regen = "Not regenerable: only useful to look into an old crash"
+
+[[cache]]
+id = "system.shader_cache"
+name = "DirectX shader cache"
+group = "system"
+os = ["windows"]
+paths = ["{local}/D3DSCache"]
+risk = "safe"
+regen = "Windows makes it again; games can start slower once"
+
+[[cache]]
+id = "system.thumbnails"
+name = "Thumbnails"
+group = "system"
+os = ["linux"]
+paths = ["{cache}/thumbnails"]
+risk = "safe"
+regen = "Made again when you open a folder"
+
+# --- Shown for their size only ---
+
+[[cache]]
+id = "storage.ios_backups"
+name = "iPhone and iPad backups"
+group = "system"
+os = ["macos"]
+paths = ["{local}/MobileSync/Backup"]
+report_only = true
+risk = "review"
+regen = "Remove old ones in Finder: select the device, then Manage Backups"
+
+[[cache]]
+id = "storage.ios_firmware"
+name = "iPhone and iPad system updates"
+group = "system"
+os = ["macos"]
+paths = ["~/Library/iTunes/iPhone Software Updates", "~/Library/iTunes/iPad Software Updates"]
+report_only = true
+risk = "review"
+regen = "Delete them in Finder; Finder downloads one again when it needs it"
+
+[[cache]]
+id = "storage.windows_old"
+name = "Previous version of Windows"
+group = "system"
+os = ["windows"]
+paths = ["C:/Windows.old"]
+report_only = true
+risk = "review"
+regen = "Remove it in Settings > System > Storage > Temporary files; you cannot go back to that version then"
+
+[[cache]]
+id = "storage.wsl"
+name = "Linux on Windows (WSL) disk"
+group = "system"
+os = ["windows"]
+paths = ["{local}/Packages/*/LocalState/ext4.vhdx", "{local}/wsl/*/ext4.vhdx"]
+files = true
+report_only = true
+risk = "review"
+regen = "Holds all files of that Linux system; clean up inside it"
+
+[[cache]]
+id = "storage.apt"
+name = "Downloaded apt packages"
+group = "system"
+os = ["linux"]
+paths = ["/var/cache/apt/archives"]
+report_only = true
+risk = "review"
+regen = "Remove with: sudo apt clean"
+
+[[cache]]
+id = "storage.journal"
+name = "System log"
+group = "system"
+os = ["linux"]
+paths = ["/var/log/journal"]
+report_only = true
+risk = "review"
+regen = "Shorten with: sudo journalctl --vacuum-time=2weeks"
+
+[[cache]]
+id = "storage.snaps"
+name = "Snap packages, with their previous versions"
+group = "system"
+os = ["linux"]
+paths = ["/var/lib/snapd/snaps"]
+report_only = true
+risk = "review"
+regen = "See old versions with: snap list --all"

@@ -30,7 +30,9 @@ pub enum CandidateKind {
     ProjectArtifact,
     /// A per-user developer cache (e.g. Xcode DerivedData).
     GlobalCache,
-    /// An installer file in Downloads or on the Desktop.
+    /// What browsers, other apps and the system leave behind.
+    SystemJunk,
+    /// An installer or an unfinished download, in Downloads or a similar place.
     Installer,
 }
 

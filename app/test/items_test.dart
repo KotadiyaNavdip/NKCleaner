@@ -44,6 +44,33 @@ void main() {
     expect(AppState.totalBytes([shown]), 500);
   });
 
+  test('says how an item comes back, or that it does not', () {
+    CandidateItem of(ItemKind kind, String regen) => CandidateItem(
+      path: '/a',
+      kind: kind,
+      ruleId: 'x',
+      ecosystem: 'x',
+      label: 'x',
+      risk: RiskLevel.review,
+      physicalBytes: 1,
+      reclaimableBytes: 1,
+      files: 1,
+      projectDirty: false,
+      recent: false,
+      reportOnly: false,
+      regen: regen,
+    );
+    expect(
+      comesBack(of(ItemKind.globalCache, 'npm install')),
+      'Comes back with: npm install',
+    );
+    expect(
+      comesBack(of(ItemKind.globalCache, 'Not regenerable: chats')),
+      'Does not come back: chats',
+    );
+    expect(comesBack(of(ItemKind.systemJunk, 'Made again')), 'Made again');
+  });
+
   test('titles tell items with the same label apart', () {
     final items = [
       item('/c/Studio1/index', label: 'IDE'),

@@ -15,6 +15,7 @@ use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::status::{Monitor, ProcessUse, Status, FIRST_WAIT};
+use nkc_core::trash_can;
 use nkc_core::{BlockReason, Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -96,6 +97,9 @@ impl From<Risk> for RiskLevel {
 pub enum ItemKind {
     ProjectArtifact,
     GlobalCache,
+    /// What browsers, other apps and the system leave behind.
+    SystemJunk,
+    /// An installer or an unfinished download.
     Installer,
 }
 
@@ -107,6 +111,7 @@ pub struct ScanOptions {
     pub min_age_days: u32,
     pub include_projects: bool,
     pub include_caches: bool,
+    pub include_system: bool,
     pub include_installers: bool,
     pub check_git: bool,
 }
@@ -235,6 +240,7 @@ fn candidate_item(c: &Candidate) -> CandidateItem {
         kind: match c.kind {
             CandidateKind::ProjectArtifact => ItemKind::ProjectArtifact,
             CandidateKind::GlobalCache => ItemKind::GlobalCache,
+            CandidateKind::SystemJunk => ItemKind::SystemJunk,
             CandidateKind::Installer => ItemKind::Installer,
         },
         rule_id: c.rule_id.clone(),
@@ -297,6 +303,7 @@ pub fn default_scan_options() -> ScanOptions {
         min_age_days: cfg.min_age_days as u32,
         include_projects: cfg.include_projects,
         include_caches: cfg.include_caches,
+        include_system: cfg.include_system,
         include_installers: cfg.include_installers,
         check_git: cfg.check_git,
     }
@@ -333,6 +340,7 @@ pub fn load_settings(file: Option<String>) -> ScanOptions {
     o.min_age_days = saved.min_age_days.map_or(o.min_age_days, |d| d.min(3650) as u32);
     o.include_projects = saved.include_projects.unwrap_or(o.include_projects);
     o.include_caches = saved.include_caches.unwrap_or(o.include_caches);
+    o.include_system = saved.include_system.unwrap_or(o.include_system);
     o.include_installers = saved.include_installers.unwrap_or(o.include_installers);
     o.check_git = saved.check_git.unwrap_or(o.check_git);
     o
@@ -356,6 +364,7 @@ pub fn save_settings(options: ScanOptions) -> anyhow::Result<()> {
         min_age_days: changed(options.min_age_days as u64, d.min_age_days as u64),
         include_projects: changed(options.include_projects, d.include_projects),
         include_caches: changed(options.include_caches, d.include_caches),
+        include_system: changed(options.include_system, d.include_system),
         include_installers: changed(options.include_installers, d.include_installers),
         check_git: changed(options.check_git, d.check_git),
     }
@@ -425,6 +434,7 @@ pub fn start_scan(options: ScanOptions, sink: StreamSink<ScanUpdate>) -> anyhow:
     cfg.min_age_days = options.min_age_days as u64;
     cfg.include_projects = options.include_projects;
     cfg.include_caches = options.include_caches;
+    cfg.include_system = options.include_system;
     cfg.include_installers = options.include_installers;
     cfg.check_git = options.check_git;
 
@@ -538,6 +548,43 @@ fn result_item(item: CleanItem) -> CleanResultItem {
 #[frb(sync)]
 pub fn cancel_clean() {
     STATE.lock().unwrap().clean_cancel.store(true, Ordering::Relaxed);
+}
+
+/// What is in the Trash or Recycle Bin.
+pub struct TrashState {
+    pub items: i64,
+    pub bytes: i64,
+    /// Why it cannot be looked into, if so.
+    pub problem: Option<String>,
+}
+
+pub fn trash_state() -> TrashState {
+    match trash_can::info() {
+        Ok(t) => TrashState { items: t.items as i64, bytes: t.bytes as i64, problem: None },
+        Err(e) => TrashState { items: 0, bytes: 0, problem: Some(e) },
+    }
+}
+
+pub struct EmptiedTrash {
+    pub bytes: i64,
+    /// Items that could not be removed, and why the first of them could not.
+    pub left: i64,
+    pub problem: Option<String>,
+}
+
+/// Remove everything in the Trash for good. The app asks the user first.
+pub fn empty_trash() -> anyhow::Result<EmptiedTrash> {
+    // The same checks as before a cleanup.
+    guard(&base()?.home)?;
+    let mut protected = Settings::load(&settings_path()?)?.protected;
+    protected.extend(STATE.lock().unwrap().protected.iter().cloned());
+    let done = trash_can::empty(&protected, &AtomicBool::new(false), default_audit_log())
+        .map_err(anyhow::Error::msg)?;
+    Ok(EmptiedTrash {
+        bytes: done.bytes as i64,
+        left: done.left as i64,
+        problem: done.problem,
+    })
 }
 
 pub fn volumes() -> Vec<Volume> {

@@ -27,7 +27,9 @@ import '../src/rust/api/engine.dart'
         ScanUpdate_Project,
         ScanUpdate_Tool,
         ToolUsageItem,
+        TrashState,
         Volume;
+import '../util/format.dart';
 import 'disk_explorer.dart';
 
 enum AppPage {
@@ -35,6 +37,7 @@ enum AppPage {
   projects,
   caches,
   aiTools,
+  systemJunk,
   installers,
   review,
   disk,
@@ -87,6 +90,13 @@ class AppState extends ChangeNotifier {
   List<HistoryEntry> history = [];
   bool fullDiskAccess = rust.hasFullDiskAccess();
 
+  /// What is in the Trash, once it was measured.
+  TrashState? trash;
+  bool emptyingTrash = false;
+
+  /// What emptying it did, until the Trash is measured for another reason.
+  String? trashNote;
+
   /// The Disk page. Kept here so its result survives a change of page.
   late final DiskExplorer disk = DiskExplorer(
     onRemoved: () {
@@ -106,6 +116,10 @@ class AppState extends ChangeNotifier {
 
   void go(AppPage p) {
     page = p;
+    if (p == AppPage.systemJunk && !emptyingTrash) {
+      trashNote = null;
+      refreshTrash();
+    }
     notifyListeners();
   }
 
@@ -154,6 +168,11 @@ class AppState extends ChangeNotifier {
       candidates.values.where((c) => c.kind == ItemKind.installer).toList()
         ..sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
 
+  /// What browsers, other apps and the system leave behind, largest first.
+  List<CandidateItem> get systemJunk =>
+      candidates.values.where((c) => c.kind == ItemKind.systemJunk).toList()
+        ..sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+
   /// Every AI tool cache, largest first.
   List<CandidateItem> get aiCaches {
     final l = candidates.values.where((c) => c.tool != null).toList();
@@ -173,6 +192,8 @@ class AppState extends ChangeNotifier {
   /// The breakdown bucket an item counts in.
   static String _bucket(CandidateItem c) => c.kind == ItemKind.installer
       ? 'Installers'
+      : c.kind == ItemKind.systemJunk
+      ? 'System junk'
       : c.tool != null
       ? 'AI tools'
       : c.kind == ItemKind.globalCache
@@ -405,6 +426,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshTrash() async {
+    trash = await rust.trashState();
+    notifyListeners();
+  }
+
+  /// Remove everything in the Trash for good. Ask the user first.
+  Future<void> emptyTrash() async {
+    if (emptyingTrash || cleaning) return;
+    emptyingTrash = true;
+    trashNote = null;
+    notifyListeners();
+    try {
+      final done = await rust.emptyTrash();
+      trashNote = done.problem == null
+          ? 'Freed ${formatBytes(done.bytes)}.'
+          : 'Freed ${formatBytes(done.bytes)}. ${formatCount(done.left)} '
+                'items are still there: ${done.problem}';
+    } catch (e) {
+      error = errorText(e);
+    }
+    emptyingTrash = false;
+    await refreshTrash();
+    refreshVolumes();
+    refreshHistory();
+  }
+
   void dismissError() {
     error = null;
     notifyListeners();
@@ -458,6 +505,7 @@ extension ScanOptionsCopy on ScanOptions {
     int? minAgeDays,
     bool? includeProjects,
     bool? includeCaches,
+    bool? includeSystem,
     bool? includeInstallers,
     bool? checkGit,
   }) => ScanOptions(
@@ -467,6 +515,7 @@ extension ScanOptionsCopy on ScanOptions {
     minAgeDays: minAgeDays ?? this.minAgeDays,
     includeProjects: includeProjects ?? this.includeProjects,
     includeCaches: includeCaches ?? this.includeCaches,
+    includeSystem: includeSystem ?? this.includeSystem,
     includeInstallers: includeInstallers ?? this.includeInstallers,
     checkGit: checkGit ?? this.checkGit,
   );

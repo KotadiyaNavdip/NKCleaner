@@ -96,4 +96,11 @@ void main() {
     expect(formatAge(now - 3 * 86400), '3d ago');
     expect(formatAge(now - 400 * 86400), '1y ago');
   });
+
+  test('isOlderThan', () {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    expect(isOlderThan(now - 40 * 86400, 30), isTrue);
+    expect(isOlderThan(now - 3 * 86400, 30), isFalse);
+    expect(isOlderThan(null, 30), isFalse);
+  });
 }

@@ -109,6 +109,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiskProgress dco_decode_disk_progress(dynamic raw);
 
   @protected
+  EmptiedTrash dco_decode_emptied_trash(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -185,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolUsageItem dco_decode_tool_usage_item(dynamic raw);
+
+  @protected
+  TrashState dco_decode_trash_state(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -294,6 +300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiskProgress sse_decode_disk_progress(SseDeserializer deserializer);
 
   @protected
+  EmptiedTrash sse_decode_emptied_trash(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -376,6 +385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolUsageItem sse_decode_tool_usage_item(SseDeserializer deserializer);
+
+  @protected
+  TrashState sse_decode_trash_state(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -513,6 +525,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_disk_progress(DiskProgress self, SseSerializer serializer);
 
   @protected
+  void sse_encode_emptied_trash(EmptiedTrash self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -613,6 +628,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tool_usage_item(ToolUsageItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_trash_state(TrashState self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

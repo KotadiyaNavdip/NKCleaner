@@ -14,6 +14,7 @@ pub mod explore;
 pub mod guard;
 pub mod installers;
 pub mod model;
+mod old;
 pub mod paths;
 pub mod programs;
 pub mod rules;
@@ -22,6 +23,7 @@ pub mod scan;
 pub mod settings;
 pub mod size;
 pub mod status;
+pub mod trash_can;
 pub mod vcs;
 
 pub use model::*;

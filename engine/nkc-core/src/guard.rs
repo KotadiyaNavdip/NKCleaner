@@ -4,7 +4,7 @@
 //! supplied) matched something it should not have, a path is only ever
 //! removed if it passes every check here. The UI cannot override it.
 
-use crate::paths::{canonical, canonical_or_same, is_within, same_path};
+use crate::paths::{canonical, canonical_or_same, is_within, name_matches, same_path};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -72,8 +72,6 @@ pub struct Guard {
     /// The same for browser and mail profiles: passwords, history, open tabs.
     /// Only removing the browser itself may take its profile along.
     profiles: Vec<PathBuf>,
-    /// Caches inside an area. Fixed here, so that no rule can add to them.
-    caches_in_areas: Vec<PathBuf>,
     /// Chosen by the user.
     protected: ProtectedFolders,
 }
@@ -127,6 +125,45 @@ const PROFILES: &[&str] = &[
     "mozilla",
 ];
 
+/// What a browser made from Chromium caches in a profile.
+const CHROMIUM_CACHES: &[&str] = &["Cache", "Code Cache", "GPUCache"];
+
+/// Folders below the home folder, and which folders in them are caches. No
+/// names means all of the folder. A `*` stands for any part of one name.
+const CACHES_IN_AREAS: &[(&str, &[&str])] = &[
+    ("AppData/Local/Microsoft/TypeScript", &[]),
+    ("AppData/Local/Microsoft/vscode-cpptools", &[]),
+    ("AppData/Local/Mozilla/sccache", &[]),
+    // Windows browsers keep the cache in the profile.
+    ("AppData/Local/Google/Chrome*/User Data/*", CHROMIUM_CACHES),
+    ("AppData/Local/Chromium/User Data/*", CHROMIUM_CACHES),
+    (
+        "AppData/Local/BraveSoftware/Brave-Browser*/User Data/*",
+        CHROMIUM_CACHES,
+    ),
+    ("AppData/Local/Microsoft/Edge*/User Data/*", CHROMIUM_CACHES),
+    ("AppData/Local/Vivaldi/User Data/*", CHROMIUM_CACHES),
+    ("AppData/Local/Mozilla/Firefox/Profiles/*", &["cache2"]),
+    ("AppData/Local/Thunderbird/Profiles/*", &["cache2"]),
+    // Error reports.
+    (
+        "AppData/Local/Microsoft/Windows/WER",
+        &["ReportArchive", "ReportQueue"],
+    ),
+    // The cache folders that Snap and Flatpak give an app.
+    ("snap/*/common/.cache", &["*"]),
+    (".var/app/*/cache", &["*"]),
+];
+
+/// Does the name in a path match `pattern`, which can have one `*`?
+fn same_name(pattern: &str, name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    match cfg!(windows) {
+        true => name_matches(&pattern.to_lowercase(), &name.to_lowercase()),
+        false => name_matches(pattern, &name),
+    }
+}
+
 impl Guard {
     pub fn for_system() -> Option<Self> {
         Some(Self::new(&dirs::home_dir()?))
@@ -151,6 +188,7 @@ impl Guard {
             "Library/Developer",
             "Library/Developer/Xcode",
             "Library/Caches",
+            "Library/Logs",
             "Library/Application Support",
             "Library/Preferences",
             ".config",
@@ -336,13 +374,6 @@ impl Guard {
                 profiles.extend(PROFILES.iter().map(|p| config.join(p)));
             }
         }
-        let caches_in_areas = [
-            "AppData/Local/Microsoft/TypeScript",
-            "AppData/Local/Microsoft/vscode-cpptools",
-            "AppData/Local/Mozilla/sccache",
-        ]
-        .map(h)
-        .to_vec();
         areas.extend(system_locations(&home));
         areas.extend(cloud_folders(&home));
         // The real folders behind any of these that are symlinks or junctions.
@@ -355,7 +386,6 @@ impl Guard {
             exact,
             areas,
             profiles,
-            caches_in_areas,
             protected: ProtectedFolders::default(),
         }
     }
@@ -480,6 +510,24 @@ impl Guard {
         with_profiles.check_any(path)
     }
 
+    /// Caches inside an area or a profile. Fixed here, so that no rule can add
+    /// to them.
+    fn is_cache_in_area(&self, canon: &Path) -> bool {
+        let Ok(below_home) = canon.strip_prefix(&self.home) else {
+            return false;
+        };
+        CACHES_IN_AREAS.iter().any(|(folder, names)| {
+            let mut path = below_home.iter();
+            folder
+                .split('/')
+                .all(|f| path.next().is_some_and(|p| same_name(f, p)))
+                && (names.is_empty()
+                    || path
+                        .next()
+                        .is_some_and(|p| names.iter().any(|n| same_name(n, p))))
+        })
+    }
+
     fn check_location(&self, path: &Path, root: Option<&Path>) -> Result<PathBuf, GuardError> {
         // Resolve symlinked parents so every comparison below is against the
         // real location.
@@ -517,7 +565,7 @@ impl Guard {
             .iter()
             .chain(&self.profiles)
             .find(|a| is_within(&canon, a))
-            .filter(|_| !self.caches_in_areas.iter().any(|c| is_within(&canon, c)))
+            .filter(|_| !self.is_cache_in_area(&canon))
         {
             return Err(GuardError::ProtectedArea(a.display().to_string()));
         }
@@ -919,9 +967,31 @@ mod tests {
             ("Microsoft/Credentials", false),
             ("Mozilla/Firefox", false),
             ("Mozilla", false),
+            ("Google/Chrome/User Data/Default/Cache", true),
+            ("Google/Chrome Beta/User Data/Profile 1/Code Cache/js", true),
+            ("Google/Chrome/User Data/Default", false),
+            ("Google/Chrome/User Data/Default/Network", false),
+            ("Google/Chrome/User Data/Default/Extensions/x/Cache", false),
+            ("Microsoft/Edge/User Data/Default/GPUCache", true),
+            ("Mozilla/Firefox/Profiles/a.default/cache2", true),
+            ("Mozilla/Firefox/Profiles/a.default", false),
+            ("Microsoft/Windows/WER/ReportArchive/x", true),
+            ("Microsoft/Windows/WER/ERC", false),
+            ("Microsoft/Windows/WebCache", false),
         ] {
             fs::create_dir_all(local.join(p)).unwrap();
             assert_eq!(g.check(&local.join(p), None).is_ok(), ok, "{p}");
+        }
+        for (p, ok) in [
+            ("snap/firefox/common/.cache/mozilla", true),
+            ("snap/firefox/common/.cache", false),
+            ("snap/firefox/common/.mozilla", false),
+            (".var/app/org.mozilla.firefox/cache/mozilla", true),
+            (".var/app/org.mozilla.firefox/cache", false),
+            (".var/app/org.mozilla.firefox/data/x", false),
+        ] {
+            fs::create_dir_all(home.join(p)).unwrap();
+            assert_eq!(g.check(&home.join(p), None).is_ok(), ok, "{p}");
         }
     }
 

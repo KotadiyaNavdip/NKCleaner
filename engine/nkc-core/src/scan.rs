@@ -15,7 +15,7 @@ use crate::installers;
 use crate::model::*;
 use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, BaseDirs};
 use crate::programs;
-use crate::rules::{CacheRule, ProjectRule, RuleSet};
+use crate::rules::{CacheRule, Group, ProjectRule, RuleSet};
 use crate::running::UsedPaths;
 use crate::size::{device, measure, measure_file_or_dir};
 use crate::vcs;
@@ -38,6 +38,9 @@ pub struct ScanConfig {
     pub protected: Vec<PathBuf>,
     pub include_projects: bool,
     pub include_caches: bool,
+    /// Caches and leftovers of browsers, other apps and the system.
+    #[serde(default = "yes")]
+    pub include_system: bool,
     pub include_installers: bool,
     /// Artifacts of projects modified within this many days are marked recent.
     pub min_age_days: u64,
@@ -49,6 +52,10 @@ pub struct ScanConfig {
     pub skip_hidden_in_home: bool,
     /// Do not cross into other mounted file systems.
     pub one_file_system: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl ScanConfig {
@@ -73,6 +80,7 @@ impl ScanConfig {
             protected: Vec::new(),
             include_projects: true,
             include_caches: true,
+            include_system: true,
             include_installers: true,
             min_age_days: 7,
             check_git: true,
@@ -264,11 +272,15 @@ pub fn scan(
 
     // Phase 3: global caches.
     let mut cache_cands: Vec<Candidate> = Vec::new();
-    if cfg.include_caches && !cancel.load(Relaxed) {
+    if !cancel.load(Relaxed) {
         let items: Vec<(&CacheRule, Option<PathBuf>)> = rules
             .caches
             .iter()
             .filter(|c| c.applies_here())
+            .filter(|c| match c.group {
+                Group::Dev => cfg.include_caches,
+                Group::System => cfg.include_system,
+            })
             .flat_map(|c| match c.paths.is_empty() {
                 true => vec![(c, None)],
                 false => c.resolve(base).into_iter().map(|p| (c, Some(p))).collect(),
@@ -278,12 +290,21 @@ pub fn scan(
             .into_par_iter()
             .filter_map(|(rule, path)| {
                 let size = match (&rule.command, &path) {
+                    (None, Some(p)) if rule.older_than_days.is_some() => rule
+                        .old_entries(base, p, used.as_ref(), cancel)
+                        .iter()
+                        .fold(SizeInfo::default(), |sum, o| sum.plus(o.size)),
                     (Some(cmd), _) => commands::size(cmd, path.as_deref(), cancel)?,
                     (None, Some(p)) => measure_file_or_dir(p, cancel),
                     (None, None) => return None,
                 };
                 if rule.command.is_some() && size.files == 0 {
                     return None; // nothing for the command to do
+                }
+                // Nothing old, or a folder this program may not look into.
+                let empty = size.files == 0 && size.physical == 0;
+                if empty && (rule.older_than_days.is_some() || rule.report_only) {
+                    return None;
                 }
                 let place = path.as_deref();
                 let block = if rule.report_only {
@@ -304,7 +325,10 @@ pub fn scan(
                 let c = Candidate {
                     size,
                     path: path.unwrap_or_else(|| rule.name.clone().into()),
-                    kind: CandidateKind::GlobalCache,
+                    kind: match rule.group {
+                        Group::Dev => CandidateKind::GlobalCache,
+                        Group::System => CandidateKind::SystemJunk,
+                    },
                     rule_id: rule.id.clone(),
                     ecosystem: rule.id.split('.').next().unwrap_or(&rule.id).to_string(),
                     label: rule.name.clone(),
@@ -383,15 +407,15 @@ pub fn scan(
                     .unwrap_or_default(),
                 path: i.path,
                 kind: CandidateKind::Installer,
-                rule_id: installers::RULE_ID.into(),
-                ecosystem: installers::RULE_ID.into(),
+                rule_id: i.kind.rule_id().into(),
+                ecosystem: i.kind.rule_id().into(),
                 risk: Risk::Review,
                 size: i.size,
                 project_root: None,
                 project_modified: None,
                 project_dirty: false,
                 recent: false,
-                regen: None,
+                regen: i.kind.note().map(str::to_string),
                 command: None,
                 block,
                 tool: None,
