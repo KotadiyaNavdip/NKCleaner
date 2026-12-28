@@ -32,6 +32,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DiskProgress> dco_decode_StreamSink_disk_progress_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<ScanUpdate> dco_decode_StreamSink_scan_update_Sse(dynamic raw);
 
   @protected
@@ -50,6 +55,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CleanResultItem dco_decode_box_autoadd_clean_result_item(dynamic raw);
+
+  @protected
+  DiskFolder dco_decode_box_autoadd_disk_folder(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -82,6 +90,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CleanUpdate dco_decode_clean_update(dynamic raw);
 
   @protected
+  DiskFolder dco_decode_disk_folder(dynamic raw);
+
+  @protected
+  DiskItem dco_decode_disk_item(dynamic raw);
+
+  @protected
+  DiskKind dco_decode_disk_kind(dynamic raw);
+
+  @protected
+  DiskProgress dco_decode_disk_progress(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -100,6 +120,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<CleanResultItem> dco_decode_list_clean_result_item(dynamic raw);
+
+  @protected
+  List<DiskItem> dco_decode_list_disk_item(dynamic raw);
+
+  @protected
   List<HistoryEntry> dco_decode_list_history_entry(dynamic raw);
 
   @protected
@@ -116,6 +142,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  DiskFolder? dco_decode_opt_box_autoadd_disk_folder(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -165,6 +194,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DiskProgress> sse_decode_StreamSink_disk_progress_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<ScanUpdate> sse_decode_StreamSink_scan_update_Sse(
     SseDeserializer deserializer,
   );
@@ -189,6 +223,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CleanResultItem sse_decode_box_autoadd_clean_result_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DiskFolder sse_decode_box_autoadd_disk_folder(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -223,6 +260,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CleanUpdate sse_decode_clean_update(SseDeserializer deserializer);
 
   @protected
+  DiskFolder sse_decode_disk_folder(SseDeserializer deserializer);
+
+  @protected
+  DiskItem sse_decode_disk_item(SseDeserializer deserializer);
+
+  @protected
+  DiskKind sse_decode_disk_kind(SseDeserializer deserializer);
+
+  @protected
+  DiskProgress sse_decode_disk_progress(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -239,6 +288,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CleanResultItem> sse_decode_list_clean_result_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DiskItem> sse_decode_list_disk_item(SseDeserializer deserializer);
 
   @protected
   List<HistoryEntry> sse_decode_list_history_entry(
@@ -259,6 +316,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  DiskFolder? sse_decode_opt_box_autoadd_disk_folder(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -312,6 +374,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_disk_progress_Sse(
+    RustStreamSink<DiskProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_scan_update_Sse(
     RustStreamSink<ScanUpdate> self,
     SseSerializer serializer,
@@ -338,6 +406,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_clean_result_item(
     CleanResultItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_disk_folder(
+    DiskFolder self,
     SseSerializer serializer,
   );
 
@@ -390,6 +464,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_clean_update(CleanUpdate self, SseSerializer serializer);
 
   @protected
+  void sse_encode_disk_folder(DiskFolder self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disk_item(DiskItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disk_kind(DiskKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disk_progress(DiskProgress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -406,6 +492,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_clean_result_item(
+    List<CleanResultItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_disk_item(List<DiskItem> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_history_entry(
@@ -436,6 +531,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_disk_folder(
+    DiskFolder? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(

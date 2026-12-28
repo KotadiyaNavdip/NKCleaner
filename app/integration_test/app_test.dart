@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart' show Checkbox, FilledButton;
 import 'package:nkcleaner/main.dart';
 import 'package:nkcleaner/src/rust/api/engine.dart';
 import 'package:nkcleaner/src/rust/frb_generated.dart';
 import 'package:nkcleaner/state/app_state.dart';
+import 'package:nkcleaner/util/platform.dart';
 
 /// Polls until [cond] is true, pumping frames in between.
 Future<void> pumpUntil(
@@ -142,6 +144,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.configProblem, isNull);
     expect(state.options.minAgeDays, 12);
+  });
+
+  testWidgets('disk page measures a folder and moves one item to the Trash', (
+    tester,
+  ) async {
+    final dir = await Directory.systemTemp.createTemp('nkc_disk_');
+    addTearDown(() => dir.delete(recursive: true));
+    final root = await dir.resolveSymbolicLinks();
+    final old = File('$root/sub/nkc-test-old.bin');
+    await old.create(recursive: true);
+    await old.writeAsBytes(List.filled(3000000, 7));
+    await File('$root/keep.bin').writeAsBytes(List.filled(2000000, 7));
+
+    final state = AppState(settingsFile: settingsFile);
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.disk);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose what to measure'), findsOneWidget);
+    state.disk.measure(root);
+    await pumpUntil(tester, () => find.text('sub').evaluate().isNotEmpty);
+    expect(find.text('keep.bin'), findsOneWidget);
+
+    await tester.tap(find.text('sub'));
+    await pumpUntil(
+      tester,
+      () => find.text('nkc-test-old.bin').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(moveToTrash));
+    await tester.pumpAndSettle();
+    expect(old.existsSync(), isTrue, reason: 'nothing moves before the answer');
+    await tester.tap(find.widgetWithText(FilledButton, moveToTrash));
+    await pumpUntil(
+      tester,
+      () => find.text('Nothing here').evaluate().isNotEmpty,
+    );
+    expect(old.existsSync(), isFalse);
+    expect(File('$root/keep.bin').existsSync(), isTrue);
+
+    // Only what was measured is accepted.
+    final other = File('${Directory.systemTemp.path}/nkc_disk_other.bin');
+    await other.writeAsBytes(const [1]);
+    addTearDown(other.delete);
+    final refused = await trashDiskItems(paths: [other.path, root]);
+    expect(refused.map((r) => r.status), everyElement(CleanStatus.skipped));
+    expect(other.existsSync(), isTrue);
   });
 
   testWidgets('status shows readings only while its page is open', (

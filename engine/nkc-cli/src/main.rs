@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::explore::{Entry, ExploreOptions, ExploreProgress, Tree};
 use nkc_core::guard::Guard;
 use nkc_core::paths::BaseDirs;
 use nkc_core::rules::RuleSet;
@@ -55,6 +56,14 @@ enum Cmd {
         /// Allow rules that run a tool command (e.g. `xcrun simctl delete unavailable`).
         #[arg(long)]
         allow_commands: bool,
+    },
+    /// Show what takes up space in a folder. Changes nothing.
+    Disk {
+        /// Folder to measure (default: your home folder).
+        path: Option<PathBuf>,
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Show disk volumes and free space.
     Volumes,
@@ -197,6 +206,7 @@ fn main() -> Result<()> {
                 ),
             }
         }
+        Cmd::Disk { path, json } => disk(path, json)?,
         Cmd::Volumes => {
             for v in nkc_core::volumes() {
                 let used = v.total_bytes.saturating_sub(v.available_bytes);
@@ -258,6 +268,68 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn disk(path: Option<PathBuf>, json: bool) -> Result<()> {
+    let home = dirs_home()?;
+    let root = path.unwrap_or_else(|| home.clone());
+    let progress = |p: ExploreProgress| {
+        if !json {
+            eprint!("\rMeasuring… {} files, {}", p.files, human(p.bytes));
+            let _ = std::io::stderr().flush();
+        }
+    };
+    let tree = Tree::scan(
+        &root,
+        &ExploreOptions::new(&home),
+        &AtomicBool::new(false),
+        &progress,
+    )
+    .map_err(anyhow::Error::msg)?
+    .context("cancelled")?;
+    let top = tree.folder(tree.root()).context("cannot open the folder")?;
+    let largest = tree.largest(10);
+    if json {
+        let out = serde_json::json!({ "folder": top, "largest_files": largest });
+        println!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(());
+    }
+    eprint!("\r\x1b[2K");
+    let size = |e: &Entry| match e.measured {
+        true => human(e.bytes),
+        false => "?".into(),
+    };
+    println!("{:>9}  {}", human(top.bytes), short(&top.path, &home));
+    println!();
+    for e in &top.entries {
+        let name = e.path.file_name().unwrap_or_default().to_string_lossy();
+        let note = match (e.measured, e.partial) {
+            (false, _) => "  (not measured)",
+            (true, true) => "  (some folders inside not measured)",
+            _ => "",
+        };
+        println!("{:>9}  {name}{note}", size(e));
+    }
+    if top.small_count > 0 {
+        println!(
+            "{:>9}  {} smaller items",
+            human(top.small_bytes),
+            top.small_count
+        );
+    }
+    if !largest.is_empty() {
+        println!("\nLARGEST FILES");
+        for e in &largest {
+            println!("{:>9}  {}", size(e), short(&e.path, &home));
+        }
+    }
+    Ok(())
+}
+
+fn dirs_home() -> Result<PathBuf> {
+    Ok(BaseDirs::from_system()
+        .context("cannot determine the home folder")?
+        .home)
 }
 
 struct Ctx {

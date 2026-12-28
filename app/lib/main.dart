@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'features/ai_tools.dart';
 import 'features/caches.dart';
 import 'features/dashboard.dart';
+import 'features/disk.dart';
 import 'features/history.dart';
 import 'features/installers.dart';
 import 'features/projects.dart';
@@ -91,6 +92,7 @@ class Shell extends StatelessWidget {
                         AppPage.aiTools => const AiToolsPage(),
                         AppPage.installers => const InstallersPage(),
                         AppPage.review => const ReviewPage(),
+                        AppPage.disk => const DiskPage(),
                         AppPage.status => const StatusPage(),
                         AppPage.history => const HistoryPage(),
                         AppPage.settings => const SettingsPage(),
@@ -99,6 +101,7 @@ class Shell extends StatelessWidget {
                   ),
                 ),
                 if (state.selected.isNotEmpty &&
+                    state.page != AppPage.disk &&
                     state.page != AppPage.status &&
                     state.page != AppPage.review &&
                     state.page != AppPage.dashboard)
@@ -157,6 +160,12 @@ class _Sidebar extends StatelessWidget {
         (
           'TOOLS',
           [
+            (
+              AppPage.disk,
+              Icons.donut_large_outlined,
+              Icons.donut_large,
+              'Disk',
+            ),
             (
               AppPage.status,
               Icons.monitor_heart_outlined,

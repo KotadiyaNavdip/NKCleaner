@@ -14,8 +14,7 @@ engine/                 Rust workspace
   nkc-cli/              `nkc` command-line tool
 app/                    Flutter desktop app (macOS / Windows / Linux)
   rust/                 flutter_rust_bridge crate wrapping nkc-core
-  lib/                  UI: dashboard, projects, caches, AI tools, review,
-                        history, settings
+  lib/                  UI: one file per page in features/
   assets/icon/          app icon source (app_icon.svg)
 docs/how-to-use.md      guide for users
 docs/development.md     this page
@@ -72,6 +71,12 @@ user's `rules/` folder. If either cannot be read, nothing is cleaned: they can
 list things to keep. The command-line tool uses the protected folders and rules
 from there too, but not the other settings.
 
+The Disk page does not use the scan or the rules. `explore.rs` measures one
+folder into a tree in memory, and only paths in that tree can be moved to the
+Trash, never deleted for good. The guard's `check_any` also refuses a folder that
+holds a protected one. Without Full Disk Access, it leaves out folders that make
+macOS ask the user a question each.
+
 The Status page is separate from all this. `status.rs` reads the system through
 the `sysinfo` crate, and the app asks for readings only while the page is open.
 
@@ -86,6 +91,7 @@ cargo run --release -p nkc-cli -- scan ~/Documents --no-caches
 cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
 cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
 cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # installer files
+cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up space; view only
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
 ```

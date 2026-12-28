@@ -178,6 +178,17 @@ pub(crate) fn is_within(p: &Path, base: &Path) -> bool {
     compare_key(p).starts_with(compare_key(base))
 }
 
+/// Can this program read every file of the user? Always true outside macOS.
+pub fn has_full_disk_access() -> bool {
+    if !cfg!(target_os = "macos") {
+        return true;
+    }
+    // Only readable with Full Disk Access, and trying does not ask the user.
+    dirs::home_dir().is_some_and(|h| {
+        std::fs::File::open(h.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok()
+    })
+}
+
 /// Start a program without flashing a console window on Windows.
 pub(crate) fn background_command(prog: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     #[allow(unused_mut)]

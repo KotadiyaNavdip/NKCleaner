@@ -23,8 +23,12 @@ you approve.
 - **Installers:** `.dmg`, `.pkg`, `.msi`, `.deb` and other setup files left in
   Downloads and on the Desktop.
 
-It also has a **Status** page that shows what your computer is doing now:
-processor, memory, network, disk and the busiest processes.
+It also has two tools:
+
+- **Disk** shows what takes up space in any folder, and can move files you pick
+  to the Trash.
+- **Status** shows what your computer is doing now: processor, memory, network,
+  disk and the busiest processes.
 
 ## Download
 

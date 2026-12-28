@@ -106,10 +106,11 @@ impl Cleaner<'_> {
             total: candidates.len(),
         });
         let mut report = CleanReport::default();
-        let mut log = match opts.mode {
+        let log = match opts.mode {
             CleanMode::DryRun => None,
-            _ => opts.audit_log.as_ref().and_then(|p| open_log(p)),
+            _ => opts.audit_log.as_deref(),
         };
+        let mut log = AuditLog::open(log);
         for (index, c) in candidates.iter().enumerate() {
             if cancel.load(Relaxed) {
                 report.cancelled = true;
@@ -132,17 +133,7 @@ impl Cleaner<'_> {
                 bytes: c.size.reclaimable,
                 outcome,
             };
-            if let Some(f) = log.as_mut() {
-                let line = serde_json::json!({
-                    "ts": now_unix(),
-                    "mode": opts.mode,
-                    "path": item.path,
-                    "rule_id": item.rule_id,
-                    "bytes": item.bytes,
-                    "outcome": item.outcome,
-                });
-                let _ = writeln!(f, "{line}");
-            }
+            log.record(opts.mode, &item);
             emit(CleanEvent::Item {
                 index,
                 item: item.clone(),
@@ -286,7 +277,7 @@ fn run_command(cmd: &[String]) -> Outcome {
     }
 }
 
-fn move_to_trash(p: &Path) -> Result<(), String> {
+pub(crate) fn move_to_trash(p: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
@@ -348,6 +339,29 @@ fn recycle_bin_reason(code: i32) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// The append-only list of everything removed. One JSON object per line.
+pub struct AuditLog(Option<std::fs::File>);
+
+impl AuditLog {
+    /// `None` records nothing.
+    pub fn open(file: Option<&Path>) -> Self {
+        Self(file.and_then(open_log))
+    }
+
+    pub fn record(&mut self, mode: CleanMode, item: &CleanItem) {
+        let Some(f) = self.0.as_mut() else { return };
+        let line = serde_json::json!({
+            "ts": now_unix(),
+            "mode": mode,
+            "path": item.path,
+            "rule_id": item.rule_id,
+            "bytes": item.bytes,
+            "outcome": item.outcome,
+        });
+        let _ = writeln!(f, "{line}");
+    }
 }
 
 fn open_log(p: &Path) -> Option<std::fs::File> {
