@@ -672,6 +672,118 @@ fn disk_item(e: Entry, tree: &Tree, guard: &Guard) -> DiskItem {
     }
 }
 
+/// An installed app. macOS only, like everything below that uses it.
+pub struct AppItem {
+    pub path: String,
+    pub name: String,
+    pub bundle_id: Option<String>,
+    pub version: Option<String>,
+    pub bytes: i64,
+    /// Why it can't be removed, if so.
+    pub locked: Option<String>,
+}
+
+pub struct AppLeftover {
+    pub path: String,
+    /// Unknown if macOS would ask the user before it could be measured.
+    pub bytes: Option<i64>,
+    /// Named by the app's bundle ID, so it is certainly this app's.
+    pub certain: bool,
+    /// Why it is kept, if so.
+    pub locked: Option<String>,
+}
+
+/// What removing one app would involve.
+pub struct AppPlan {
+    pub leftovers: Vec<AppLeftover>,
+    /// Belongs to the app but needs an administrator, so it stays.
+    pub left_in_place: Vec<String>,
+    /// Another copy of the app, which uses the same data.
+    pub other_copy: Option<String>,
+    /// Clears Homebrew's record of the app afterwards.
+    pub brew_command: Option<String>,
+}
+
+#[cfg(target_os = "macos")]
+fn app_context() -> anyhow::Result<(nkc_core::apps::Places, Guard)> {
+    let home = base()?.home;
+    Ok((nkc_core::apps::Places::for_home(&home), guard(&home)?))
+}
+
+/// Apps in the Applications folders, without Apple's own.
+pub fn installed_apps() -> anyhow::Result<Vec<AppItem>> {
+    #[cfg(target_os = "macos")]
+    {
+        let (places, guard) = app_context()?;
+        Ok(nkc_core::apps::installed(&places, &guard)
+            .into_iter()
+            .map(|a| AppItem {
+                path: s(&a.path),
+                name: a.name,
+                bundle_id: a.bundle_id,
+                version: a.version,
+                bytes: a.size.physical as i64,
+                locked: a.block,
+            })
+            .collect())
+    }
+    #[cfg(not(target_os = "macos"))]
+    Ok(Vec::new())
+}
+
+/// Look up what an app would leave behind. Changes nothing.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn app_plan(path: String) -> anyhow::Result<AppPlan> {
+    #[cfg(target_os = "macos")]
+    {
+        let (places, guard) = app_context()?;
+        let p = nkc_core::apps::plan(Path::new(&path), &places, &guard)
+            .map_err(anyhow::Error::msg)?;
+        Ok(AppPlan {
+            leftovers: p
+                .leftovers
+                .into_iter()
+                .map(|l| AppLeftover {
+                    path: s(&l.path),
+                    bytes: l.size.map(|z| z.physical as i64),
+                    certain: l.by_id,
+                    locked: l.block,
+                })
+                .collect(),
+            left_in_place: strings(&p.left_in_place),
+            other_copy: p.other_copy.as_deref().map(s),
+            brew_command: p.brew_command,
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    anyhow::bail!("only on macOS")
+}
+
+/// Move an app and the chosen leftovers to the Trash. The app comes first in
+/// the result; if it could not be moved, nothing else was.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn uninstall_app(
+    path: String,
+    leftovers: Vec<String>,
+) -> anyhow::Result<Vec<CleanResultItem>> {
+    #[cfg(target_os = "macos")]
+    {
+        let (places, guard) = app_context()?;
+        let mut log = AuditLog::open(default_audit_log().as_deref());
+        let done = nkc_core::apps::uninstall(
+            Path::new(&path),
+            &paths(&leftovers),
+            &places,
+            &guard,
+            &mut log,
+        )
+        .map_err(anyhow::Error::msg)?;
+        Ok(done.into_iter().map(result_item).collect())
+    }
+    #[cfg(not(target_os = "macos"))]
+    anyhow::bail!("only on macOS")
+}
+
 pub struct ProcessItem {
     pub pid: i64,
     pub name: String,

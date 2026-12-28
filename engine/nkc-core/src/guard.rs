@@ -33,6 +33,8 @@ pub enum GuardError {
     NotLocal,
     #[error("you protected {0} in Settings")]
     ProtectedByUser(String),
+    #[error("this is not an app that can be removed")]
+    NotRemovableApp,
     #[error("path is outside the allowed location {0}")]
     OutsideRoot(String),
 }
@@ -297,6 +299,67 @@ impl Guard {
             Some(p) => Err(GuardError::Protected(p.display().to_string())),
             None => Ok(canon),
         }
+    }
+
+    /// For removing one installed app: exactly the app with this bundle ID, in
+    /// an app folder or directly in a folder inside one. The other checks refuse
+    /// everything in `/Applications`.
+    #[cfg(target_os = "macos")]
+    pub fn check_app(&self, path: &Path, bundle_id: &str) -> Result<PathBuf, GuardError> {
+        use crate::apps;
+        if !path.is_absolute() {
+            return Err(GuardError::NotAbsolute);
+        }
+        if !real_metadata(path)?.is_dir() {
+            return Err(GuardError::NotDirectory);
+        }
+        let canon = canonical(path).map_err(|_| GuardError::NotFound)?;
+        if is_mount_point(&canon) {
+            return Err(GuardError::MountPoint);
+        }
+        let is_app = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("app"));
+        let folders = apps::app_folders(&self.home);
+        let in_place = canon.parent().is_some_and(|p| {
+            folders.iter().any(|f| f == p)
+                || (!is_app(p) && p.parent().is_some_and(|g| folders.iter().any(|f| f == g)))
+        });
+        if !in_place
+            || !is_app(&canon)
+            || apps::is_apple(bundle_id)
+            || apps::bundle_id(&canon).as_deref() != Some(bundle_id)
+        {
+            return Err(GuardError::NotRemovableApp);
+        }
+        match self.protected.conflict(&canon) {
+            Some(p) => Err(GuardError::ProtectedByUser(p.display().to_string())),
+            None => Ok(canon),
+        }
+    }
+
+    /// For the data of that app, in the user's Library. Also allows the app's
+    /// own container, which the other checks refuse.
+    #[cfg(target_os = "macos")]
+    pub fn check_app_data(&self, path: &Path, bundle_id: &str) -> Result<PathBuf, GuardError> {
+        let library = self.home.join("Library");
+        let is_dir = real_metadata(path)?.is_dir();
+        let canon = canonical(path).map_err(|_| GuardError::NotFound)?;
+        if is_dir
+            && crate::apps::is_valid_id(bundle_id)
+            && !crate::apps::is_apple(bundle_id)
+            && canon == library.join("Containers").join(bundle_id)
+        {
+            if is_mount_point(&canon) {
+                return Err(GuardError::MountPoint);
+            }
+            return match self.protected.conflict(&canon) {
+                Some(p) => Err(GuardError::ProtectedByUser(p.display().to_string())),
+                None => Ok(canon),
+            };
+        }
+        if !is_within(&canon, &library) {
+            return Err(GuardError::OutsideRoot(library.display().to_string()));
+        }
+        self.check_any(path)
     }
 
     fn check_location(&self, path: &Path, root: Option<&Path>) -> Result<PathBuf, GuardError> {

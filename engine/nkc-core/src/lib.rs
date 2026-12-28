@@ -5,6 +5,8 @@
 //! one against the rules and the [`guard::Guard`] and then removes it.
 
 pub mod activity;
+#[cfg(target_os = "macos")]
+pub mod apps;
 pub mod clean;
 pub mod explore;
 pub mod guard;

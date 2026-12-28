@@ -100,6 +100,27 @@ pub(crate) fn measure_file(entry: &std::fs::DirEntry, md: &std::fs::Metadata) ->
     }
 }
 
+/// Measure a file or a folder, including the folder itself.
+#[cfg(target_os = "macos")]
+pub(crate) fn measure_path(p: &Path) -> SizeInfo {
+    let Ok(md) = std::fs::symlink_metadata(p) else {
+        return SizeInfo::default();
+    };
+    let own = dir_bytes(&md);
+    if !md.is_dir() {
+        return SizeInfo {
+            physical: own,
+            apparent: md.len(),
+            reclaimable: own,
+            files: 1,
+        };
+    }
+    let mut s = measure(p, &AtomicBool::new(false));
+    s.physical += own;
+    s.reclaimable += own;
+    s
+}
+
 /// Space a file takes on disk, and its identity and link count if known.
 pub(crate) struct FileUsage {
     pub physical: u64,

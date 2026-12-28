@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `disk_item`, `guard`, `paths`, `project_item`, `result_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
+// These functions are ignored because they are not marked as `pub`: `app_context`, `base`, `candidate_item`, `disk_item`, `guard`, `paths`, `project_item`, `result_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -77,6 +77,24 @@ Future<List<DiskItem>> largestFiles({required int limit}) =>
 Future<List<CleanResultItem>> trashDiskItems({required List<String> paths}) =>
     RustLib.instance.api.crateApiEngineTrashDiskItems(paths: paths);
 
+/// Apps in the Applications folders, without Apple's own.
+Future<List<AppItem>> installedApps() =>
+    RustLib.instance.api.crateApiEngineInstalledApps();
+
+/// Look up what an app would leave behind. Changes nothing.
+Future<AppPlan> appPlan({required String path}) =>
+    RustLib.instance.api.crateApiEngineAppPlan(path: path);
+
+/// Move an app and the chosen leftovers to the Trash. The app comes first in
+/// the result; if it could not be moved, nothing else was.
+Future<List<CleanResultItem>> uninstallApp({
+  required String path,
+  required List<String> leftovers,
+}) => RustLib.instance.api.crateApiEngineUninstallApp(
+  path: path,
+  leftovers: leftovers,
+);
+
 /// Read the system status every two seconds until [`stop_status`].
 Stream<SystemStatus> watchStatus() =>
     RustLib.instance.api.crateApiEngineWatchStatus();
@@ -99,6 +117,120 @@ Future<void> openFullDiskAccessSettings() =>
 /// Show a path in Finder / Explorer / the file manager.
 Future<void> revealPath({required String path}) =>
     RustLib.instance.api.crateApiEngineRevealPath(path: path);
+
+/// An installed app. macOS only, like everything below that uses it.
+class AppItem {
+  final String path;
+  final String name;
+  final String? bundleId;
+  final String? version;
+  final PlatformInt64 bytes;
+
+  /// Why it can't be removed, if so.
+  final String? locked;
+
+  const AppItem({
+    required this.path,
+    required this.name,
+    this.bundleId,
+    this.version,
+    required this.bytes,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^
+      name.hashCode ^
+      bundleId.hashCode ^
+      version.hashCode ^
+      bytes.hashCode ^
+      locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppItem &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          name == other.name &&
+          bundleId == other.bundleId &&
+          version == other.version &&
+          bytes == other.bytes &&
+          locked == other.locked;
+}
+
+class AppLeftover {
+  final String path;
+
+  /// Unknown if macOS would ask the user before it could be measured.
+  final PlatformInt64? bytes;
+
+  /// Named by the app's bundle ID, so it is certainly this app's.
+  final bool certain;
+
+  /// Why it is kept, if so.
+  final String? locked;
+
+  const AppLeftover({
+    required this.path,
+    this.bytes,
+    required this.certain,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^ bytes.hashCode ^ certain.hashCode ^ locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppLeftover &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          bytes == other.bytes &&
+          certain == other.certain &&
+          locked == other.locked;
+}
+
+/// What removing one app would involve.
+class AppPlan {
+  final List<AppLeftover> leftovers;
+
+  /// Belongs to the app but needs an administrator, so it stays.
+  final List<String> leftInPlace;
+
+  /// Another copy of the app, which uses the same data.
+  final String? otherCopy;
+
+  /// Clears Homebrew's record of the app afterwards.
+  final String? brewCommand;
+
+  const AppPlan({
+    required this.leftovers,
+    required this.leftInPlace,
+    this.otherCopy,
+    this.brewCommand,
+  });
+
+  @override
+  int get hashCode =>
+      leftovers.hashCode ^
+      leftInPlace.hashCode ^
+      otherCopy.hashCode ^
+      brewCommand.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppPlan &&
+          runtimeType == other.runtimeType &&
+          leftovers == other.leftovers &&
+          leftInPlace == other.leftInPlace &&
+          otherCopy == other.otherCopy &&
+          brewCommand == other.brewCommand;
+}
 
 class CandidateItem {
   final String path;

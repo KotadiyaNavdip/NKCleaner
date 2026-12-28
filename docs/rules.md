@@ -133,6 +133,7 @@ to remove these:
   inside them can be cleaned)
 - system locations
 - iCloud, Mail, Messages, Keychains and app containers
+- apps in the Applications folders (only the Apps page can remove one)
 - on Linux: Snap and Flatpak app data, `~/.local/bin`, keyrings, browser
   profiles, JetBrains Toolbox, and any folder with a mount point inside it
 - on Windows: OneDrive folders, network drives, `AppData\Local\Packages`,

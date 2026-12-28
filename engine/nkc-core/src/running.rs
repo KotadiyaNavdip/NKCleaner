@@ -27,6 +27,12 @@ impl RunningApps {
         )
     }
 
+    /// The program files.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn paths(&self) -> &[PathBuf] {
+        &self.0
+    }
+
     /// The first of `apps` that is running.
     pub fn first_of<'a>(&self, apps: &'a [QuitApp]) -> Option<&'a QuitApp> {
         apps.iter()

@@ -48,6 +48,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AppItem dco_decode_app_item(dynamic raw);
+
+  @protected
+  AppLeftover dco_decode_app_leftover(dynamic raw);
+
+  @protected
+  AppPlan dco_decode_app_plan(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -118,6 +127,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AppItem> dco_decode_list_app_item(dynamic raw);
+
+  @protected
+  List<AppLeftover> dco_decode_list_app_leftover(dynamic raw);
 
   @protected
   List<CleanResultItem> dco_decode_list_clean_result_item(dynamic raw);
@@ -212,6 +227,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AppItem sse_decode_app_item(SseDeserializer deserializer);
+
+  @protected
+  AppLeftover sse_decode_app_leftover(SseDeserializer deserializer);
+
+  @protected
+  AppPlan sse_decode_app_plan(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -288,6 +312,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AppItem> sse_decode_list_app_item(SseDeserializer deserializer);
+
+  @protected
+  List<AppLeftover> sse_decode_list_app_leftover(SseDeserializer deserializer);
 
   @protected
   List<CleanResultItem> sse_decode_list_clean_result_item(
@@ -395,6 +425,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_app_item(AppItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_app_leftover(AppLeftover self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_app_plan(AppPlan self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -492,6 +531,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_app_item(List<AppItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_app_leftover(
+    List<AppLeftover> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_clean_result_item(

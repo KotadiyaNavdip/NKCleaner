@@ -23,10 +23,11 @@ you approve.
 - **Installers:** `.dmg`, `.pkg`, `.msi`, `.deb` and other setup files left in
   Downloads and on the Desktop.
 
-It also has two tools:
+It also has a few tools:
 
 - **Disk** shows what takes up space in any folder, and can move files you pick
   to the Trash.
+- **Apps** removes an app together with the data it leaves behind (macOS only).
 - **Status** shows what your computer is doing now: processor, memory, network,
   disk and the busiest processes.
 
