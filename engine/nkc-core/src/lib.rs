@@ -7,6 +7,7 @@
 pub mod activity;
 pub mod clean;
 pub mod guard;
+pub mod installers;
 pub mod model;
 pub mod paths;
 pub mod rules;

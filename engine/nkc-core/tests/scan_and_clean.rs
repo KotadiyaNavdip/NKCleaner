@@ -510,6 +510,112 @@ fn a_cache_is_skipped_while_its_app_runs() {
 }
 
 #[test]
+fn installers_are_listed_and_checked_again_before_removal() {
+    let fx = fixture();
+    let h = &fx.home;
+    let downloads = h.join("Downloads");
+    for p in [
+        "Downloads/Editor.dmg",
+        "Downloads/changed.pkg",
+        "Downloads/sub/Tool-Setup.exe",
+        "Desktop/os.iso",
+        "Downloads/portable.exe",
+        "Downloads/photos.zip",
+        "Downloads/sub/deeper/far.dmg",
+        "Downloads/Some.app/inner.pkg",
+        "Documents/elsewhere.dmg",
+    ] {
+        write(&h.join(p), 5_000);
+    }
+    let r = run_scan(&fx);
+    let mut names: Vec<&str> = r
+        .candidates
+        .iter()
+        .filter(|c| c.kind == CandidateKind::Installer)
+        .map(|c| c.label.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["Editor.dmg", "Tool-Setup.exe", "changed.pkg", "os.iso"]
+    );
+    let editor = find(&r, &downloads.join("Editor.dmg")).unwrap();
+    assert_eq!(editor.risk, Risk::Review);
+    assert!(editor.size.reclaimable >= 5_000);
+
+    let guard = Guard::new(h);
+    let rules = RuleSet::builtin();
+    // A different file under the same name.
+    let changed = find(&r, &downloads.join("changed.pkg")).unwrap();
+    write(&changed.path, 6_000);
+    let out = delete(&fx, &guard, &rules, changed);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+    // Pointed at files that are no installers, or elsewhere.
+    for p in ["Downloads/photos.zip", "Documents/elsewhere.dmg"] {
+        let mut c = editor.clone();
+        c.path = h.join(p);
+        c.modified = None;
+        let out = delete(&fx, &guard, &rules, &c);
+        assert!(matches!(out, Outcome::Skipped(_)), "{p}: {out:?}");
+        assert!(c.path.exists());
+    }
+
+    assert_eq!(delete(&fx, &guard, &rules, editor), Outcome::Deleted);
+    assert!(!editor.path.exists());
+    assert!(downloads.join("photos.zip").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn says_when_downloads_cannot_be_opened() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = fixture();
+    let downloads = fx.home.join("Downloads");
+    write(&downloads.join("a.dmg"), 5_000);
+    let mode = |m| fs::set_permissions(&downloads, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let r = run_scan(&fx);
+    let readable = fs::read_dir(&downloads).is_ok(); // when run as root
+    mode(0o755);
+    if !readable {
+        assert_eq!(r.unreadable_downloads, [downloads]);
+    }
+    // A folder that does not exist (Desktop here) is not a problem.
+    assert!(run_scan(&fx).unreadable_downloads.is_empty());
+}
+
+/// Opens a real disk image, made for this test.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_open_disk_image_is_kept() {
+    let fx = fixture();
+    let image = fx.home.join("Downloads/open.dmg");
+    fs::create_dir_all(image.parent().unwrap()).unwrap();
+    let hdiutil = |args: &[&str]| {
+        let out = Command::new("/usr/bin/hdiutil")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let path = image.to_str().unwrap();
+    hdiutil(&["create", "-size", "1m", "-layout", "NONE", path]);
+    let device = hdiutil(&["attach", "-nomount", path]);
+
+    let open = run_scan(&fx);
+    let mut c = find(&open, &image).unwrap().clone();
+    let block = c.block.take();
+    let while_open = delete(&fx, &Guard::new(&fx.home), &RuleSet::builtin(), &c);
+    hdiutil(&["detach", device.trim()]);
+
+    assert_eq!(block, Some(BlockReason::Mounted));
+    assert!(matches!(while_open, Outcome::Skipped(_)), "{while_open:?}");
+    let out = delete(&fx, &Guard::new(&fx.home), &RuleSet::builtin(), &c);
+    assert_eq!(out, Outcome::Deleted);
+}
+
+#[test]
 fn ai_tools_report_usage_and_clean_only_their_caches() {
     let tmp = tempfile::tempdir().unwrap();
     let h = canonical(tmp.path()).unwrap().join("home");

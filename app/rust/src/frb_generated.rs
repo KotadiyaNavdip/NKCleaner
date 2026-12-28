@@ -638,6 +638,7 @@ impl SseDecode for crate::api::engine::CandidateItem {
         let mut var_command = <Option<String>>::sse_decode(deserializer);
         let mut var_blocked = <Option<String>>::sse_decode(deserializer);
         let mut var_tool = <Option<String>>::sse_decode(deserializer);
+        let mut var_modified = <Option<i64>>::sse_decode(deserializer);
         return crate::api::engine::CandidateItem {
             path: var_path,
             kind: var_kind,
@@ -655,6 +656,7 @@ impl SseDecode for crate::api::engine::CandidateItem {
             command: var_command,
             blocked: var_blocked,
             tool: var_tool,
+            modified: var_modified,
         };
     }
 }
@@ -783,6 +785,7 @@ impl SseDecode for crate::api::engine::ItemKind {
         return match inner {
             0 => crate::api::engine::ItemKind::ProjectArtifact,
             1 => crate::api::engine::ItemKind::GlobalCache,
+            2 => crate::api::engine::ItemKind::Installer,
             _ => unreachable!("Invalid variant for ItemKind: {}", inner),
         };
     }
@@ -900,6 +903,7 @@ impl SseDecode for crate::api::engine::ScanOptions {
         let mut var_minAgeDays = <u32>::sse_decode(deserializer);
         let mut var_includeProjects = <bool>::sse_decode(deserializer);
         let mut var_includeCaches = <bool>::sse_decode(deserializer);
+        let mut var_includeInstallers = <bool>::sse_decode(deserializer);
         let mut var_checkGit = <bool>::sse_decode(deserializer);
         return crate::api::engine::ScanOptions {
             roots: var_roots,
@@ -908,6 +912,7 @@ impl SseDecode for crate::api::engine::ScanOptions {
             min_age_days: var_minAgeDays,
             include_projects: var_includeProjects,
             include_caches: var_includeCaches,
+            include_installers: var_includeInstallers,
             check_git: var_checkGit,
         };
     }
@@ -920,6 +925,7 @@ impl SseDecode for crate::api::engine::ScanSummary {
         let mut var_candidates = <i64>::sse_decode(deserializer);
         let mut var_dirsScanned = <i64>::sse_decode(deserializer);
         let mut var_unreadableDirs = <i64>::sse_decode(deserializer);
+        let mut var_unreadableDownloads = <Vec<String>>::sse_decode(deserializer);
         let mut var_durationMs = <i64>::sse_decode(deserializer);
         let mut var_cancelled = <bool>::sse_decode(deserializer);
         let mut var_recoverableSafe = <i64>::sse_decode(deserializer);
@@ -929,6 +935,7 @@ impl SseDecode for crate::api::engine::ScanSummary {
             candidates: var_candidates,
             dirs_scanned: var_dirsScanned,
             unreadable_dirs: var_unreadableDirs,
+            unreadable_downloads: var_unreadableDownloads,
             duration_ms: var_durationMs,
             cancelled: var_cancelled,
             recoverable_safe: var_recoverableSafe,
@@ -1098,6 +1105,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::CandidateItem {
             self.command.into_into_dart().into_dart(),
             self.blocked.into_into_dart().into_dart(),
             self.tool.into_into_dart().into_dart(),
+            self.modified.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1258,6 +1266,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::ItemKind {
         match self {
             Self::ProjectArtifact => 0.into_dart(),
             Self::GlobalCache => 1.into_dart(),
+            Self::Installer => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1324,6 +1333,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::ScanOptions {
             self.min_age_days.into_into_dart().into_dart(),
             self.include_projects.into_into_dart().into_dart(),
             self.include_caches.into_into_dart().into_dart(),
+            self.include_installers.into_into_dart().into_dart(),
             self.check_git.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1348,6 +1358,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::ScanSummary {
             self.candidates.into_into_dart().into_dart(),
             self.dirs_scanned.into_into_dart().into_dart(),
             self.unreadable_dirs.into_into_dart().into_dart(),
+            self.unreadable_downloads.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.cancelled.into_into_dart().into_dart(),
             self.recoverable_safe.into_into_dart().into_dart(),
@@ -1512,6 +1523,7 @@ impl SseEncode for crate::api::engine::CandidateItem {
         <Option<String>>::sse_encode(self.command, serializer);
         <Option<String>>::sse_encode(self.blocked, serializer);
         <Option<String>>::sse_encode(self.tool, serializer);
+        <Option<i64>>::sse_encode(self.modified, serializer);
     }
 }
 
@@ -1628,6 +1640,7 @@ impl SseEncode for crate::api::engine::ItemKind {
             match self {
                 crate::api::engine::ItemKind::ProjectArtifact => 0,
                 crate::api::engine::ItemKind::GlobalCache => 1,
+                crate::api::engine::ItemKind::Installer => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -1735,6 +1748,7 @@ impl SseEncode for crate::api::engine::ScanOptions {
         <u32>::sse_encode(self.min_age_days, serializer);
         <bool>::sse_encode(self.include_projects, serializer);
         <bool>::sse_encode(self.include_caches, serializer);
+        <bool>::sse_encode(self.include_installers, serializer);
         <bool>::sse_encode(self.check_git, serializer);
     }
 }
@@ -1746,6 +1760,7 @@ impl SseEncode for crate::api::engine::ScanSummary {
         <i64>::sse_encode(self.candidates, serializer);
         <i64>::sse_encode(self.dirs_scanned, serializer);
         <i64>::sse_encode(self.unreadable_dirs, serializer);
+        <Vec<String>>::sse_encode(self.unreadable_downloads, serializer);
         <i64>::sse_encode(self.duration_ms, serializer);
         <bool>::sse_encode(self.cancelled, serializer);
         <i64>::sse_encode(self.recoverable_safe, serializer);

@@ -323,7 +323,7 @@ class ReviewPage extends StatelessWidget {
                       ? 'Nothing selected'
                       : 'Run a scan first',
                   detail: state.hasResults
-                      ? 'Pick items on the Projects or Caches page, or use Quick select.'
+                      ? 'Pick items on the other pages, or use Quick select.'
                       : 'The scan finds build output and caches. Safe items are selected for you.',
                   action: state.hasResults || state.scanning
                       ? null

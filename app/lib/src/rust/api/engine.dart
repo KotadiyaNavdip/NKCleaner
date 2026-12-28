@@ -100,6 +100,9 @@ class CandidateItem {
   /// The AI tool this cache belongs to, if any (a tool id).
   final String? tool;
 
+  /// When the file was last changed, for installers.
+  final PlatformInt64? modified;
+
   const CandidateItem({
     required this.path,
     required this.kind,
@@ -117,6 +120,7 @@ class CandidateItem {
     this.command,
     this.blocked,
     this.tool,
+    this.modified,
   });
 
   @override
@@ -136,7 +140,8 @@ class CandidateItem {
       regen.hashCode ^
       command.hashCode ^
       blocked.hashCode ^
-      tool.hashCode;
+      tool.hashCode ^
+      modified.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -158,7 +163,8 @@ class CandidateItem {
           regen == other.regen &&
           command == other.command &&
           blocked == other.blocked &&
-          tool == other.tool;
+          tool == other.tool &&
+          modified == other.modified;
 }
 
 enum CleanMethod { trash, delete, dryRun }
@@ -254,7 +260,7 @@ class HistoryEntry {
           detail == other.detail;
 }
 
-enum ItemKind { projectArtifact, globalCache }
+enum ItemKind { projectArtifact, globalCache, installer }
 
 class ProjectItem {
   final String root;
@@ -306,6 +312,7 @@ class ScanOptions {
   final int minAgeDays;
   final bool includeProjects;
   final bool includeCaches;
+  final bool includeInstallers;
   final bool checkGit;
 
   const ScanOptions({
@@ -315,6 +322,7 @@ class ScanOptions {
     required this.minAgeDays,
     required this.includeProjects,
     required this.includeCaches,
+    required this.includeInstallers,
     required this.checkGit,
   });
 
@@ -326,6 +334,7 @@ class ScanOptions {
       minAgeDays.hashCode ^
       includeProjects.hashCode ^
       includeCaches.hashCode ^
+      includeInstallers.hashCode ^
       checkGit.hashCode;
 
   @override
@@ -339,6 +348,7 @@ class ScanOptions {
           minAgeDays == other.minAgeDays &&
           includeProjects == other.includeProjects &&
           includeCaches == other.includeCaches &&
+          includeInstallers == other.includeInstallers &&
           checkGit == other.checkGit;
 }
 
@@ -347,6 +357,9 @@ class ScanSummary {
   final PlatformInt64 candidates;
   final PlatformInt64 dirsScanned;
   final PlatformInt64 unreadableDirs;
+
+  /// Folders that could not be searched for installers.
+  final List<String> unreadableDownloads;
   final PlatformInt64 durationMs;
   final bool cancelled;
   final PlatformInt64 recoverableSafe;
@@ -357,6 +370,7 @@ class ScanSummary {
     required this.candidates,
     required this.dirsScanned,
     required this.unreadableDirs,
+    required this.unreadableDownloads,
     required this.durationMs,
     required this.cancelled,
     required this.recoverableSafe,
@@ -369,6 +383,7 @@ class ScanSummary {
       candidates.hashCode ^
       dirsScanned.hashCode ^
       unreadableDirs.hashCode ^
+      unreadableDownloads.hashCode ^
       durationMs.hashCode ^
       cancelled.hashCode ^
       recoverableSafe.hashCode ^
@@ -383,6 +398,7 @@ class ScanSummary {
           candidates == other.candidates &&
           dirsScanned == other.dirsScanned &&
           unreadableDirs == other.unreadableDirs &&
+          unreadableDownloads == other.unreadableDownloads &&
           durationMs == other.durationMs &&
           cancelled == other.cancelled &&
           recoverableSafe == other.recoverableSafe &&

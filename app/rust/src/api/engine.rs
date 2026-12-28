@@ -89,6 +89,7 @@ impl From<Risk> for RiskLevel {
 pub enum ItemKind {
     ProjectArtifact,
     GlobalCache,
+    Installer,
 }
 
 pub struct ScanOptions {
@@ -99,6 +100,7 @@ pub struct ScanOptions {
     pub min_age_days: u32,
     pub include_projects: bool,
     pub include_caches: bool,
+    pub include_installers: bool,
     pub check_git: bool,
 }
 
@@ -122,6 +124,8 @@ pub struct CandidateItem {
     pub blocked: Option<String>,
     /// The AI tool this cache belongs to, if any (a tool id).
     pub tool: Option<String>,
+    /// When the file was last changed, for installers.
+    pub modified: Option<i64>,
 }
 
 /// Disk space used by one AI tool.
@@ -147,6 +151,8 @@ pub struct ScanSummary {
     pub candidates: i64,
     pub dirs_scanned: i64,
     pub unreadable_dirs: i64,
+    /// Folders that could not be searched for installers.
+    pub unreadable_downloads: Vec<String>,
     pub duration_ms: i64,
     pub cancelled: bool,
     pub recoverable_safe: i64,
@@ -218,6 +224,7 @@ fn candidate_item(c: &Candidate) -> CandidateItem {
         kind: match c.kind {
             CandidateKind::ProjectArtifact => ItemKind::ProjectArtifact,
             CandidateKind::GlobalCache => ItemKind::GlobalCache,
+            CandidateKind::Installer => ItemKind::Installer,
         },
         rule_id: c.rule_id.clone(),
         ecosystem: c.ecosystem.clone(),
@@ -233,6 +240,7 @@ fn candidate_item(c: &Candidate) -> CandidateItem {
         command: c.command.as_ref().map(|v| v.join(" ")),
         blocked: c.block.map(|b| b.describe().to_string()),
         tool: c.tool.clone(),
+        modified: c.modified,
     }
 }
 
@@ -276,6 +284,7 @@ pub fn default_scan_options() -> ScanOptions {
         min_age_days: cfg.min_age_days as u32,
         include_projects: cfg.include_projects,
         include_caches: cfg.include_caches,
+        include_installers: cfg.include_installers,
         check_git: cfg.check_git,
     }
 }
@@ -311,6 +320,7 @@ pub fn load_settings(file: Option<String>) -> ScanOptions {
     o.min_age_days = saved.min_age_days.map_or(o.min_age_days, |d| d.min(3650) as u32);
     o.include_projects = saved.include_projects.unwrap_or(o.include_projects);
     o.include_caches = saved.include_caches.unwrap_or(o.include_caches);
+    o.include_installers = saved.include_installers.unwrap_or(o.include_installers);
     o.check_git = saved.check_git.unwrap_or(o.check_git);
     o
 }
@@ -333,6 +343,7 @@ pub fn save_settings(options: ScanOptions) -> anyhow::Result<()> {
         min_age_days: changed(options.min_age_days as u64, d.min_age_days as u64),
         include_projects: changed(options.include_projects, d.include_projects),
         include_caches: changed(options.include_caches, d.include_caches),
+        include_installers: changed(options.include_installers, d.include_installers),
         check_git: changed(options.check_git, d.check_git),
     }
     .save(&file)?;
@@ -397,6 +408,7 @@ pub fn start_scan(options: ScanOptions, sink: StreamSink<ScanUpdate>) -> anyhow:
     cfg.min_age_days = options.min_age_days as u64;
     cfg.include_projects = options.include_projects;
     cfg.include_caches = options.include_caches;
+    cfg.include_installers = options.include_installers;
     cfg.check_git = options.check_git;
 
     let sink = Mutex::new(sink);
@@ -416,6 +428,7 @@ pub fn start_scan(options: ScanOptions, sink: StreamSink<ScanUpdate>) -> anyhow:
         candidates: report.candidates.len() as i64,
         dirs_scanned: report.dirs_scanned as i64,
         unreadable_dirs: report.unreadable_dirs as i64,
+        unreadable_downloads: strings(&report.unreadable_downloads),
         duration_ms: report.duration_ms as i64,
         cancelled: report.cancelled,
         recoverable_safe: report.recoverable(Risk::Safe) as i64,

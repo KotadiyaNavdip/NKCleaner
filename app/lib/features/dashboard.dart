@@ -1011,6 +1011,7 @@ class _Breakdown extends StatelessWidget {
   static IconData _icon(String key) => switch (key) {
     'Developer caches' => Icons.layers_outlined,
     'AI tools' => Icons.smart_toy_outlined,
+    'Installers' => Icons.archive_outlined,
     'flutter' || 'pub' => Icons.flutter_dash,
     'node' || 'npm' || 'yarn' || 'pnpm' => Icons.javascript,
     'xcode' || 'swiftpm' || 'cocoapods' => Icons.apple,

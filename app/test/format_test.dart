@@ -44,6 +44,12 @@ void main() {
     expect(pathTail('Cache', 2), 'Cache');
   });
 
+  test('parentPath', () {
+    expect(parentPath('/Users/a/Downloads/x.dmg'), '/Users/a/Downloads');
+    expect(parentPath(r'C:\Users\a\setup.exe'), r'C:\Users\a');
+    expect(parentPath('/x'), '/x');
+  });
+
   test('main volume and volume names', () {
     expect(mainVolumeIndex([], '/Users/a'), -1);
     expect(mainVolumeIndex(['/Volumes/x', '/'], '/Users/a', macOS: true), 1);

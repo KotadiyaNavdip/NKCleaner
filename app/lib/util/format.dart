@@ -60,6 +60,12 @@ String baseName(String path) {
   return parts.isEmpty ? path : parts.last;
 }
 
+/// [path] without its last name.
+String parentPath(String path) {
+  final i = path.lastIndexOf(RegExp(r'[\\/]'));
+  return i <= 0 ? path : path.substring(0, i);
+}
+
 /// The last [n] names in [path] (all of them if there are fewer).
 String pathTail(String path, int n) {
   final parts = pathParts(path);

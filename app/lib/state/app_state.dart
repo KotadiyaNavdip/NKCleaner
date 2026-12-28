@@ -29,7 +29,16 @@ import '../src/rust/api/engine.dart'
         ToolUsageItem,
         Volume;
 
-enum AppPage { dashboard, projects, caches, aiTools, review, history, settings }
+enum AppPage {
+  dashboard,
+  projects,
+  caches,
+  aiTools,
+  installers,
+  review,
+  history,
+  settings,
+}
 
 /// All app state. Listeners are notified at most every 100 ms while a scan
 /// or clean is streaming, so large scans do not flood the UI.
@@ -125,6 +134,11 @@ class AppState extends ChangeNotifier {
     return l;
   }
 
+  /// Installer files, largest first.
+  List<CandidateItem> get installers =>
+      candidates.values.where((c) => c.kind == ItemKind.installer).toList()
+        ..sort((a, b) => b.reclaimableBytes.compareTo(a.reclaimableBytes));
+
   /// Every AI tool cache, largest first.
   List<CandidateItem> get aiCaches {
     final l = candidates.values.where((c) => c.tool != null).toList();
@@ -142,7 +156,9 @@ class AppState extends ChangeNotifier {
         ..sort((a, b) => b.physicalBytes.compareTo(a.physicalBytes));
 
   /// The breakdown bucket an item counts in.
-  static String _bucket(CandidateItem c) => c.tool != null
+  static String _bucket(CandidateItem c) => c.kind == ItemKind.installer
+      ? 'Installers'
+      : c.tool != null
       ? 'AI tools'
       : c.kind == ItemKind.globalCache
       ? 'Developer caches'
@@ -412,6 +428,7 @@ extension ScanOptionsCopy on ScanOptions {
     int? minAgeDays,
     bool? includeProjects,
     bool? includeCaches,
+    bool? includeInstallers,
     bool? checkGit,
   }) => ScanOptions(
     roots: roots ?? this.roots,
@@ -420,6 +437,7 @@ extension ScanOptionsCopy on ScanOptions {
     minAgeDays: minAgeDays ?? this.minAgeDays,
     includeProjects: includeProjects ?? this.includeProjects,
     includeCaches: includeCaches ?? this.includeCaches,
+    includeInstallers: includeInstallers ?? this.includeInstallers,
     checkGit: checkGit ?? this.checkGit,
   );
 }

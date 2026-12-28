@@ -31,7 +31,7 @@ made or downloaded again.
 |---|---|---|
 | **Safe** | Your tools rebuild it by themselves | Yes |
 | **Caution** | It comes back, but needs a download or a reinstall, such as `npm install` | No |
-| **Review** | It may not come back, such as Xcode archives or chat history. Read the line under the name first | No |
+| **Review** | It may not come back, such as Xcode archives, chat history or a file you downloaded. Read the line under the name first | No |
 | **Kept** | NKCleaner won't clean it. The line under it says why | Can't be selected |
 
 A project folder is **kept** when git tracks files inside it, when git could not
@@ -81,6 +81,18 @@ How much disk each AI tool uses, and the parts you can clean. Chat and session
 history is marked **Review** and is never selected for you: once it is gone, you
 can't open those sessions again.
 
+### Installers
+
+![The Installers page](images/installers.png)
+
+Setup files and disk images in your Downloads folder and on your Desktop, and in
+the folders directly inside them: `.dmg`, `.pkg`, `.iso`, `.msi`, `.deb` and
+similar. An `.exe` is listed only if its name contains "setup" or "install".
+None are selected for you, because a file you downloaded may not be available
+any more. Apps you installed keep working without them.
+
+A disk image that is open is kept. Eject it first.
+
 ### Review
 
 ![The Review page](images/review.png)
@@ -125,7 +137,7 @@ app, it is back on **Move to Trash**.
   inside them, such as those in `~/Library`, are still listed under **Caches**.
 - **Safety:** how many days a project is kept after an edit, and the git check.
   Leave the git check on.
-- **What to scan:** projects, caches or both.
+- **What to scan:** projects, caches and installers.
 - **Custom rules:** teach NKCleaner about new folders. See
   [Writing rules](rules.md).
 
@@ -151,8 +163,8 @@ NKCleaner measures files and never reads what is in your documents or code.
 **Why did my free space not change?** The items are still in the Trash. Empty it
 to get the space back.
 
-**Will my code be deleted?** NKCleaner cleans only folders that a rule names,
-such as `build`, `target` or `node_modules`, and keeps any project folder that
+**Will my code be deleted?** In your projects, NKCleaner cleans only folders that a
+rule names, such as `build`, `target` or `node_modules`, and keeps any project folder that
 has git-tracked files in it. If you keep your own files in such a folder and
 don't track them with git, untick it.
 
