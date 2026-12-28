@@ -140,6 +140,30 @@ it asks first, and it never deletes them permanently.
 - Moving a file may free less than its size, because macOS can share the space
   between copies of a file.
 
+### Apps (macOS)
+
+![The Apps page](images/apps.png)
+
+Remove an app together with the data it leaves behind. Click **Remove** to see
+exactly what would go:
+
+![The question before an app is removed](images/remove-app.png)
+
+- **Its data and settings** are files in your Library named by the app's own
+  ID. They are ticked for you. Untick them to keep your settings.
+- **Has the same name** can belong to another program too, so these are not
+  ticked.
+- Everything goes to the Trash. The app goes first, and if that fails, its data
+  stays.
+
+Apple's own apps are not listed. NKCleaner does not remove an app that is
+running or one that needs an administrator, such as most App Store apps. Remove
+those in Finder. It also leaves files in the shared `/Library` folder alone and
+keeps the data if another copy of the app is installed.
+
+If macOS blocks a removal, allow NKCleaner in System Settings > Privacy &
+Security > App Management.
+
 ### Status
 
 ![The Status page](images/status.png)

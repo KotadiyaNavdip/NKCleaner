@@ -385,6 +385,57 @@ class _SampleEngine implements RustLibApi {
   }) async => const [];
 
   @override
+  Future<List<AppItem>> crateApiEngineInstalledApps() async => [
+    for (final (name, version, megabytes, locked) in const [
+      ('Photo Studio', '25.1', 4310, null),
+      ('Video Editor', '11.2', 3870, 'it is running; quit it first'),
+      (
+        'Office Suite',
+        '16.92',
+        2140,
+        'it needs an administrator; remove it in Finder',
+      ),
+      ('Chat', '5.40.1', 612, null),
+      ('Music Player', '1.2.50', 402, null),
+      ('Database Browser', '3.0', 188, null),
+    ])
+      AppItem(
+        path: '/Applications/$name.app',
+        name: name,
+        bundleId: 'com.example.app',
+        version: version,
+        bytes: megabytes * _mb,
+        locked: locked,
+      ),
+  ];
+
+  @override
+  Future<AppPlan> crateApiEngineAppPlan({required String path}) async {
+    AppLeftover item(String name, int megabytes, {bool certain = true}) =>
+        AppLeftover(
+          path: '$_home/Library/$name',
+          bytes: megabytes * _mb,
+          certain: certain,
+        );
+    return AppPlan(
+      leftovers: [
+        item('Application Support/com.example.chat', 240),
+        item('Caches/com.example.chat', 1310),
+        item('Preferences/com.example.chat.plist', 1),
+        item('Application Support/Chat', 86, certain: false),
+      ],
+      leftInPlace: const [],
+      brewCommand: 'brew uninstall --cask --force chat',
+    );
+  }
+
+  @override
+  Future<List<CleanResultItem>> crateApiEngineUninstallApp({
+    required String path,
+    required List<String> leftovers,
+  }) async => const [];
+
+  @override
   void crateApiEngineStopStatus() {}
 
   static final _processes = [
@@ -609,6 +660,13 @@ void main() {
     await tester.pumpAndSettle();
     state.disk.toggle(state.disk.items[3]);
     await save('disk');
+    state.go(AppPage.apps);
+    await save('apps');
+    await tester.tap(find.text('Remove').at(1));
+    await tester.pumpAndSettle();
+    await save('remove-app');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     state.go(AppPage.status);
     await save('status');
     state.go(AppPage.settings);

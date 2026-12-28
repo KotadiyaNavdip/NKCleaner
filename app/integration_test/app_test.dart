@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show Checkbox, FilledButton;
+import 'package:material_ui/material_ui.dart'
+    show Checkbox, CheckboxListTile, FilledButton, TextField;
 import 'package:nkcleaner/main.dart';
 import 'package:nkcleaner/src/rust/api/engine.dart';
 import 'package:nkcleaner/src/rust/frb_generated.dart';
@@ -192,6 +193,54 @@ void main() {
     expect(refused.map((r) => r.status), everyElement(CleanStatus.skipped));
     expect(other.existsSync(), isTrue);
   });
+
+  testWidgets('apps page removes a test app and only its own data', (
+    tester,
+  ) async {
+    final id = 'test.nkcleaner.dummy${DateTime.now().millisecondsSinceEpoch}';
+    final app = Directory('${homeDir()}/Applications/NKC Dummy $pid.app');
+    final cache = Directory('${homeDir()}/Library/Caches/$id');
+    final other = Directory('${homeDir()}/Library/Caches/${id}2');
+    addTearDown(() {
+      for (final d in [app, cache, other]) {
+        if (d.existsSync()) d.deleteSync(recursive: true);
+      }
+    });
+    File('${app.path}/Contents/Info.plist')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '<?xml version="1.0"?><plist version="1.0"><dict>'
+        '<key>CFBundleIdentifier</key><string>$id</string></dict></plist>',
+      );
+    for (final d in [cache, other]) {
+      File('${d.path}/data')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('x');
+    }
+
+    final state = AppState(settingsFile: settingsFile);
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.apps);
+    await pumpUntil(tester, () => find.byType(TextField).evaluate().isNotEmpty);
+    await tester.enterText(find.byType(TextField), 'NKC Dummy $pid');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await pumpUntil(
+      tester,
+      () => find.byType(CheckboxListTile).evaluate().isNotEmpty,
+    );
+    expect(find.text('~/Library/Caches/$id'), findsOneWidget);
+    expect(find.text('~/Library/Caches/${id}2'), findsNothing);
+    expect(app.existsSync(), isTrue, reason: 'nothing moves before the answer');
+    await tester.tap(find.textContaining('$moveToTrash ·'));
+    await pumpUntil(
+      tester,
+      () => find.text('No apps found').evaluate().isNotEmpty,
+    );
+    expect(app.existsSync(), isFalse);
+    expect(cache.existsSync(), isFalse);
+    expect(other.existsSync(), isTrue);
+  }, skip: !Platform.isMacOS);
 
   testWidgets('status shows readings only while its page is open', (
     tester,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'features/ai_tools.dart';
+import 'features/apps.dart';
 import 'features/caches.dart';
 import 'features/dashboard.dart';
 import 'features/disk.dart';
@@ -93,6 +94,7 @@ class Shell extends StatelessWidget {
                         AppPage.installers => const InstallersPage(),
                         AppPage.review => const ReviewPage(),
                         AppPage.disk => const DiskPage(),
+                        AppPage.apps => const AppsPage(),
                         AppPage.status => const StatusPage(),
                         AppPage.history => const HistoryPage(),
                         AppPage.settings => const SettingsPage(),
@@ -102,6 +104,7 @@ class Shell extends StatelessWidget {
                 ),
                 if (state.selected.isNotEmpty &&
                     state.page != AppPage.disk &&
+                    state.page != AppPage.apps &&
                     state.page != AppPage.status &&
                     state.page != AppPage.review &&
                     state.page != AppPage.dashboard)
@@ -166,6 +169,7 @@ class _Sidebar extends StatelessWidget {
               Icons.donut_large,
               'Disk',
             ),
+            (AppPage.apps, Icons.apps_outlined, Icons.apps, 'Apps'),
             (
               AppPage.status,
               Icons.monitor_heart_outlined,
@@ -249,16 +253,18 @@ class _Sidebar extends StatelessWidget {
                     child: Text(title, style: Onyx.eyebrow),
                   ),
                   for (final p in pages)
-                    _NavItem(
-                      icon: p.$2,
-                      selectedIcon: p.$3,
-                      label: p.$4,
-                      selected: state.page == p.$1,
-                      badge: p.$1 == AppPage.review && state.selected.isNotEmpty
-                          ? state.selected.length
-                          : null,
-                      onTap: () => state.go(p.$1),
-                    ),
+                    if (p.$1 != AppPage.apps || isMacOS)
+                      _NavItem(
+                        icon: p.$2,
+                        selectedIcon: p.$3,
+                        label: p.$4,
+                        selected: state.page == p.$1,
+                        badge:
+                            p.$1 == AppPage.review && state.selected.isNotEmpty
+                            ? state.selected.length
+                            : null,
+                        onTap: () => state.go(p.$1),
+                      ),
                   const SizedBox(height: 14),
                 ],
               ],

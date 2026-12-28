@@ -77,6 +77,13 @@ Trash, never deleted for good. The guard's `check_any` also refuses a folder tha
 holds a protected one. Without Full Disk Access, it leaves out folders that make
 macOS ask the user a question each.
 
+The Apps page (`apps.rs`, macOS only) does not use the rules either. It finds an
+app's data by its exact bundle ID, never by similar names, and looks everything
+up again before it removes anything. The guard's `check_app` allows exactly that
+app in the Applications folders, and `check_app_data` exactly its own container.
+Its integration test makes a dummy app in `~/Applications` and moves it to the
+Trash.
+
 The Status page is separate from all this. `status.rs` reads the system through
 the `sysinfo` crate, and the app asks for readings only while the page is open.
 
