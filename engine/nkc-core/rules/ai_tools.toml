@@ -10,7 +10,7 @@
 #
 # A tool whose folders do not exist on this machine is not shown.
 # Electron app caches are only safe to clear while the app is closed, so their
-# `regen` text says to quit the app first.
+# `regen` text says to quit the app first, and `quit_first` names it.
 
 # ---------------------------------------------------------------- Claude Code
 
@@ -100,6 +100,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Claude; quit Claude first"
+quit_first = ["Claude"]
 
 [[cache]]
 id = "claude_desktop.logs"
@@ -170,6 +171,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Antigravity; quit Antigravity first"
+quit_first = ["Antigravity", "Antigravity IDE"]
 
 [[cache]]
 id = "antigravity.app_cache.windows"
@@ -198,6 +200,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Antigravity; quit Antigravity first"
+quit_first = ["Antigravity", "Antigravity IDE"]
 
 [[cache]]
 id = "antigravity.app_cache.linux"
@@ -226,6 +229,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Antigravity; quit Antigravity first"
+quit_first = ["Antigravity", "Antigravity IDE"]
 
 [[cache]]
 id = "antigravity.logs"
@@ -289,6 +293,7 @@ os = ["macos"]
 paths = ["{cache}/com.openai.chat", "{cache}/ChatGPTHelper"]
 risk = "safe"
 regen = "Recreated by ChatGPT; quit ChatGPT first"
+quit_first = ["ChatGPT"]
 
 # ---------------------------------------------------------------------- Codex
 
@@ -332,6 +337,7 @@ os = ["macos"]
 paths = ["{cache}/com.google.GeminiMacOS*"]
 risk = "safe"
 regen = "Recreated by Gemini; quit Gemini first"
+quit_first = ["Gemini"]
 
 [[cache]]
 id = "gemini.tmp"
@@ -363,6 +369,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Cursor; quit Cursor first"
+quit_first = ["Cursor"]
 
 # ------------------------------------------------------------------- Windsurf
 
@@ -386,6 +393,7 @@ paths = [
 ]
 risk = "safe"
 regen = "Recreated by Windsurf; quit Windsurf first"
+quit_first = ["Windsurf"]
 
 # ------------------------------------------------------------- GitHub Copilot
 

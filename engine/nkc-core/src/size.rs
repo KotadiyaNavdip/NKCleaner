@@ -185,12 +185,12 @@ fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
 }
 
 #[cfg(unix)]
-fn device_of(md: &std::fs::Metadata) -> Option<u64> {
+pub(crate) fn device_of(md: &std::fs::Metadata) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     Some(md.dev())
 }
 #[cfg(not(unix))]
-fn device_of(_md: &std::fs::Metadata) -> Option<u64> {
+pub(crate) fn device_of(_md: &std::fs::Metadata) -> Option<u64> {
     None
 }
 

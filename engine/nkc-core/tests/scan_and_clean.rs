@@ -39,12 +39,16 @@ fn open_for_times(p: &Path) -> fs::File {
         .unwrap()
 }
 
-/// Set the mtime of every top-level entry of `dir` to `days` ago.
+/// Set the mtime of everything in `dir` to `days` ago.
 fn age(dir: &Path, days: u64) {
     let t = SystemTime::now() - Duration::from_secs(days * 86_400);
     for e in fs::read_dir(dir).unwrap().flatten() {
-        if e.file_type().unwrap().is_symlink() {
+        let kind = e.file_type().unwrap();
+        if kind.is_symlink() {
             continue;
+        }
+        if kind.is_dir() {
+            age(&e.path(), days);
         }
         open_for_times(&e.path()).set_modified(t).unwrap();
     }
@@ -272,6 +276,7 @@ fn clean_removes_selected_artifacts_and_keeps_sources() {
         mode: CleanMode::DryRun,
         audit_log: Some(log.clone()),
         allow_commands: false,
+        min_age_days: 7,
     };
     let dry = cleaner.execute(&selected, &opts, &AtomicBool::new(false), &|_| {});
     assert!(dry.freed_bytes > 0);
@@ -380,6 +385,7 @@ fn cleaner_rejects_tampered_candidates() {
         mode: CleanMode::Delete,
         audit_log: None,
         allow_commands: true,
+        min_age_days: 7,
     };
     let rep = cleaner.execute(&tampered, &opts, &AtomicBool::new(false), &|_| {});
     for item in &rep.items {
@@ -389,6 +395,118 @@ fn cleaner_rejects_tampered_candidates() {
     assert!(h.join("code/flutter_app/lib/main.dart").exists());
     assert!(h.join("code/flutter_app/pubspec.yaml").exists());
     assert!(h.join("code/tracked_app/build/keep.txt").exists());
+}
+
+fn delete(fx: &Fixture, guard: &Guard, rules: &RuleSet, c: &Candidate) -> Outcome {
+    let base = BaseDirs::rooted_at(&fx.home);
+    let cleaner = Cleaner {
+        rules,
+        base: &base,
+        guard,
+    };
+    let opts = CleanOptions {
+        mode: CleanMode::Delete,
+        audit_log: None,
+        allow_commands: false,
+        min_age_days: 7,
+    };
+    let rep = cleaner.execute(
+        std::slice::from_ref(c),
+        &opts,
+        &AtomicBool::new(false),
+        &|_| {},
+    );
+    rep.items[0].outcome.clone()
+}
+
+#[test]
+fn an_edit_after_the_scan_keeps_the_project() {
+    let fx = fixture();
+    let app = fx.home.join("code/flutter_app");
+    let r = run_scan(&fx);
+    let build = find(&r, &app.join("build")).unwrap();
+    assert!(build.is_cleanable());
+
+    // Same length and an existing file, so no folder changes.
+    write(&app.join("lib/main.dart"), 10);
+    let guard = Guard::new(&fx.home);
+    let out = delete(&fx, &guard, &RuleSet::builtin(), build);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+    assert!(app.join("build").exists());
+
+    let r = run_scan(&fx);
+    assert_eq!(
+        find(&r, &app.join("build")).unwrap().block,
+        Some(BlockReason::RecentlyActive)
+    );
+}
+
+#[test]
+fn protected_folders_keep_projects_and_caches() {
+    let fx = fixture();
+    let h = &fx.home;
+    let before = run_scan(&fx);
+    let protected = vec![
+        h.join("code/rust_app"),
+        h.join("code/node_app/node_modules/dep"),
+        h.join(".gradle/caches/modules-2"),
+    ];
+    let mut cfg = ScanConfig::for_home(h);
+    cfg.protected = protected.clone();
+    let rules = RuleSet::builtin();
+    let base = BaseDirs::rooted_at(h);
+    let r = scan(&rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
+
+    assert!(find(&r, &h.join("code/rust_app/target")).is_none());
+    for p in ["code/node_app/node_modules", ".gradle/caches"] {
+        let c = find(&r, &h.join(p)).unwrap();
+        assert_eq!(c.block, Some(BlockReason::ProtectedByUser), "{p}");
+    }
+    assert!(find(&r, &h.join("code/flutter_app/build"))
+        .unwrap()
+        .is_cleanable());
+
+    // The guard refuses them too, even with a scan from before.
+    let guard = Guard::new(h).with_protected(&protected);
+    for p in [
+        "code/rust_app/target",
+        "code/node_app/node_modules",
+        ".gradle/caches",
+    ] {
+        let out = delete(&fx, &guard, &rules, find(&before, &h.join(p)).unwrap());
+        assert!(matches!(out, Outcome::Skipped(_)), "{p}: {out:?}");
+        assert!(h.join(p).exists());
+    }
+}
+
+#[test]
+fn a_cache_is_skipped_while_its_app_runs() {
+    let fx = fixture();
+    let cache = fx.home.join("Library/Caches/demo");
+    write(&cache.join("x"), 10);
+    let me = std::env::current_exe().unwrap();
+    let me = me.file_name().unwrap().to_string_lossy();
+    let rules = |process: &str| {
+        let toml = format!(
+            "[[cache]]\nid='demo'\nname='Demo'\npaths=['{{cache}}/demo']\nrisk='safe'\n\
+             quit_first=[{{ app='Demo', process='{process}' }}]\n"
+        );
+        RuleSet::parse(&toml, "t").unwrap()
+    };
+    let running = rules(me.trim_end_matches(".exe"));
+    let cfg = ScanConfig::for_home(&fx.home);
+    let base = BaseDirs::rooted_at(&fx.home);
+    let r = scan(&running, &cfg, &base, &AtomicBool::new(false), &|_| {});
+    let c = find(&r, &cache).unwrap();
+    let guard = Guard::new(&fx.home);
+
+    let out = delete(&fx, &guard, &running, c);
+    assert_eq!(
+        out,
+        Outcome::Skipped("Demo is running; quit Demo and try again".into())
+    );
+    let out = delete(&fx, &guard, &rules("no-such-program"), c);
+    assert_eq!(out, Outcome::Deleted);
 }
 
 #[test]
@@ -440,6 +558,7 @@ fn ai_tools_report_usage_and_clean_only_their_caches() {
         mode: CleanMode::Delete,
         audit_log: None,
         allow_commands: false,
+        min_age_days: 7,
     };
     let rep = cleaner.execute(&[debug, whole], &opts, &AtomicBool::new(false), &|_| {});
     assert!(matches!(rep.items[0].outcome, Outcome::Deleted), "{rep:#?}");
@@ -486,7 +605,16 @@ fn tracked_folder_with_other_letter_case_is_blocked() {
         base: &base,
         guard: &guard,
     };
-    assert!(cleaner.validate(&c).is_err());
+    let opts = CleanOptions {
+        mode: CleanMode::DryRun,
+        audit_log: None,
+        allow_commands: false,
+        min_age_days: 7,
+    };
+    assert_eq!(
+        cleaner.validate(&c, &opts),
+        Err(BlockReason::TrackedByGit.describe().into())
+    );
 }
 
 /// `obj` (.NET) and `Obj` (Unity) are one folder where letter case is ignored.
@@ -542,6 +670,7 @@ mod windows {
             mode,
             audit_log: None,
             allow_commands: false,
+            min_age_days: 7,
         };
         let rep = cleaner.execute(&r.candidates, &opts, &AtomicBool::new(false), &|_| {});
         rep.items[0].outcome.clone()

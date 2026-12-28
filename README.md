@@ -69,7 +69,7 @@ label:
 | **Safe** | Your tools rebuild it by themselves | Yes |
 | **Caution** | It comes back, but needs a download or a reinstall | No |
 | **Review** | It may not come back, such as Xcode archives or chat history | No |
-| **Kept** | NKCleaner won't clean it: git tracks files in it, or you edited the project in the last 7 days | Can't be selected |
+| **Kept** | NKCleaner won't clean it: git tracks files in it, you edited the project in the last 7 days, or you protected the folder | Can't be selected |
 
 ![The Projects page with one project open and one project kept](docs/images/projects.png)
 
@@ -98,6 +98,8 @@ restore items, and common questions.
   `node_modules`, can be cleaned, and only inside a real project. A folder that
   has git-tracked files in it is kept.
 - **Checked twice.** Every item is checked again right before it is removed.
+- **Your own list.** Nothing in a folder you add to **Protected folders** in
+  Settings is ever cleaned.
 - **Protected places.** System folders, keychains, SSH keys, mail and photo
   libraries can't be cleaned, even by a custom rule.
 
@@ -105,10 +107,9 @@ restore items, and common questions.
 
 ## Known limits
 
-- Settings go back to the defaults when you close the app.
-- There is no folder picker yet, so you type folder paths in Settings.
-- It does not check if a file is in use. Close your editors, simulators and AI
-  apps before you clean their caches.
+- It checks if AI apps and, on Windows and Ubuntu, VS Code are open before it
+  cleans their caches, and on Windows JetBrains IDEs too. Close other editors
+  and simulators yourself.
 - Docker is not covered.
 
 Planned: a full-disk view with large files and duplicates, scheduled scans and a

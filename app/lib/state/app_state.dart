@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
+    show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/engine.dart' as rust;
@@ -32,13 +34,20 @@ enum AppPage { dashboard, projects, caches, aiTools, review, history, settings }
 /// All app state. Listeners are notified at most every 100 ms while a scan
 /// or clean is streaming, so large scans do not flood the UI.
 class AppState extends ChangeNotifier {
-  AppState() {
+  /// [settingsFile] replaces the user's own settings file, for tests.
+  AppState({this.settingsFile})
+    : options = rust.loadSettings(file: settingsFile) {
+    configProblem = rust.configProblem();
     refreshVolumes();
     refreshHistory();
   }
 
+  final String? settingsFile;
   final String home = rust.homeDir();
-  ScanOptions options = rust.defaultScanOptions();
+  ScanOptions options;
+
+  /// A broken settings or rules file. Nothing is cleaned until it is fixed.
+  String? configProblem;
   AppPage page = AppPage.dashboard;
 
   // Scan
@@ -239,6 +248,7 @@ class AppState extends ChangeNotifier {
     dirsScanned = 0;
     currentPath = '';
     scanning = true;
+    configProblem = rust.configProblem();
     fullDiskAccess = rust.hasFullDiskAccess();
     notifyListeners();
 
@@ -266,7 +276,7 @@ class AppState extends ChangeNotifier {
             _notifySoon();
           },
           onError: (Object e) {
-            error = e.toString();
+            error = errorText(e);
             scanning = false;
             notifyListeners();
           },
@@ -321,7 +331,7 @@ class AppState extends ChangeNotifier {
             _notifySoon();
           },
           onError: (Object e) {
-            error = e.toString();
+            error = errorText(e);
             cleaning = false;
             notifyListeners();
           },
@@ -331,6 +341,10 @@ class AppState extends ChangeNotifier {
           },
         );
   }
+
+  /// Running apps to close before the selected items can be cleaned.
+  Future<List<String>> appsToQuit() =>
+      rust.appsToQuit(paths: selected.toList());
 
   void cancelClean() => rust.cancelClean();
 
@@ -346,13 +360,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void dismissError() {
+    error = null;
+    notifyListeners();
+  }
+
   void recheckFullDiskAccess() {
     fullDiskAccess = rust.hasFullDiskAccess();
     notifyListeners();
   }
 
+  /// Change the settings and save them.
   void updateOptions(ScanOptions Function(ScanOptions o) f) {
     options = f(options);
+    try {
+      rust.saveSettings(options: options);
+    } catch (e) {
+      error = 'Your change was not saved. ${errorText(e)}';
+    }
+    notifyListeners();
+  }
+
+  /// Look at the settings and rules files again after the user fixed them.
+  void recheckConfig() {
+    final broken = configProblem != null;
+    configProblem = rust.configProblem();
+    if (broken && configProblem == null) {
+      options = rust.loadSettings(file: settingsFile);
+      error = null;
+    }
     notifyListeners();
   }
 
@@ -364,10 +400,15 @@ class AppState extends ChangeNotifier {
   }
 }
 
+/// The message of an error from the engine, without its type and backtrace.
+String errorText(Object e) =>
+    (e is AnyhowException ? e.message : e.toString()).split('\n').first;
+
 extension ScanOptionsCopy on ScanOptions {
   ScanOptions copyWith({
     List<String>? roots,
     List<String>? excludes,
+    List<String>? protectedFolders,
     int? minAgeDays,
     bool? includeProjects,
     bool? includeCaches,
@@ -375,6 +416,7 @@ extension ScanOptionsCopy on ScanOptions {
   }) => ScanOptions(
     roots: roots ?? this.roots,
     excludes: excludes ?? this.excludes,
+    protectedFolders: protectedFolders ?? this.protectedFolders,
     minAgeDays: minAgeDays ?? this.minAgeDays,
     includeProjects: includeProjects ?? this.includeProjects,
     includeCaches: includeCaches ?? this.includeCaches,

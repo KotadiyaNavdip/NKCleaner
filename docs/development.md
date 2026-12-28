@@ -47,19 +47,27 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
    file system. It skips `~/Library` (on Windows: `AppData`, `scoop`, OneDrive
    and system folders; on Ubuntu: `~/snap` and system folders), dot-folders in your home folder, and SDK checkouts.
 2. **Check.** It keeps a target if git tracks any file inside it, or if the
-   project was changed in the last 7 days (you can change this).
+   project was changed in the last 7 days (you can change this). A change is an
+   edited, added or removed source file at any depth, or a commit or checkout.
+   Build output does not count. It also keeps folders the user protected.
 3. **Size.** It measures space used on disk. A hard-linked file is counted
    once, and counts as reclaimable only when no link to it remains outside the
    folder. pnpm stores rely on this.
 4. **Review.** Safe items are selected for you. Caution and review items are
    not.
 5. **Clean.** For every item it checks again that the rule still matches, the
-   marker is still there, git tracks nothing inside, and the guard allows it.
+   marker is still there, git tracks nothing inside, the project was not edited
+   since, no app the rule names is running, and the guard allows it.
    Then it moves the item to the Trash or Recycle Bin (the default) or deletes
    it. Every action is added to
    `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
    `%APPDATA%\NKCleaner\audit.jsonl`, Ubuntu:
    `~/.local/share/NKCleaner/audit.jsonl`).
+
+Settings are in `~/.config/nkcleaner/settings.json` on every system, next to the
+user's `rules/` folder. If either cannot be read, nothing is cleaned: they can
+list things to keep. The command-line tool uses the protected folders and rules
+from there too, but not the other settings.
 
 See [rules.md](rules.md) for the rule format and the guard's limits.
 

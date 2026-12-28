@@ -9,13 +9,32 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `project_item`, `rules`, `s`, `tool_item`
+// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `guard`, `paths`, `project_item`, `rules`, `s`, `settings_path`, `strings`, `tool_item`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Defaults for scanning the home folder.
 ScanOptions defaultScanOptions() =>
     RustLib.instance.api.crateApiEngineDefaultScanOptions();
+
+/// The saved settings, or the defaults where nothing was saved. `file` replaces
+/// the usual settings file until the app closes; tests use it. If the file is
+/// broken these are the defaults and [`config_problem`] says why.
+ScanOptions loadSettings({String? file}) =>
+    RustLib.instance.api.crateApiEngineLoadSettings(file: file);
+
+/// Save the settings. Never writes over a file that cannot be read, which
+/// would lose the protected folders listed in it.
+void saveSettings({required ScanOptions options}) =>
+    RustLib.instance.api.crateApiEngineSaveSettings(options: options);
+
+/// What is wrong with the settings file or the user's own rules, if anything.
+/// Scanning works regardless, but nothing is cleaned until it is fixed.
+String? configProblem() => RustLib.instance.api.crateApiEngineConfigProblem();
+
+/// Running apps that must be closed before `paths` can be cleaned.
+Future<List<String>> appsToQuit({required List<String> paths}) =>
+    RustLib.instance.api.crateApiEngineAppsToQuit(paths: paths);
 
 String homeDir() => RustLib.instance.api.crateApiEngineHomeDir();
 
@@ -281,6 +300,9 @@ enum RiskLevel { safe, caution, review }
 class ScanOptions {
   final List<String> roots;
   final List<String> excludes;
+
+  /// Folders nothing is ever cleaned in.
+  final List<String> protectedFolders;
   final int minAgeDays;
   final bool includeProjects;
   final bool includeCaches;
@@ -289,6 +311,7 @@ class ScanOptions {
   const ScanOptions({
     required this.roots,
     required this.excludes,
+    required this.protectedFolders,
     required this.minAgeDays,
     required this.includeProjects,
     required this.includeCaches,
@@ -299,6 +322,7 @@ class ScanOptions {
   int get hashCode =>
       roots.hashCode ^
       excludes.hashCode ^
+      protectedFolders.hashCode ^
       minAgeDays.hashCode ^
       includeProjects.hashCode ^
       includeCaches.hashCode ^
@@ -311,6 +335,7 @@ class ScanOptions {
           runtimeType == other.runtimeType &&
           roots == other.roots &&
           excludes == other.excludes &&
+          protectedFolders == other.protectedFolders &&
           minAgeDays == other.minAgeDays &&
           includeProjects == other.includeProjects &&
           includeCaches == other.includeCaches &&

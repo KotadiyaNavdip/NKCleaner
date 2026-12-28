@@ -43,6 +43,8 @@ pub enum BlockReason {
     /// The project is in a git repository but git could not be queried, so
     /// tracked files cannot be ruled out.
     GitUnavailable,
+    /// The user protected this folder, one above it or one inside it.
+    ProtectedByUser,
 }
 
 impl BlockReason {
@@ -51,6 +53,7 @@ impl BlockReason {
             BlockReason::RecentlyActive => "project was modified recently",
             BlockReason::TrackedByGit => "contains files tracked by git",
             BlockReason::GitUnavailable => "git could not be queried for this repository",
+            BlockReason::ProtectedByUser => "you protected this folder in Settings",
         }
     }
 }

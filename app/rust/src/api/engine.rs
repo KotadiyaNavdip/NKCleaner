@@ -9,7 +9,9 @@ use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cl
 use nkc_core::guard::Guard;
 use nkc_core::paths::BaseDirs;
 use nkc_core::rules::RuleSet;
+use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
+use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::{Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +21,13 @@ use crate::frb_generated::StreamSink;
 
 struct State {
     last: Option<ScanReport>,
+    /// The "edited in the last … days" limit of the last scan.
+    min_age_days: u64,
+    /// Where settings are kept, if not in the usual place.
+    settings_file: Option<PathBuf>,
+    /// Protected folders chosen since the app started. Used as well as the
+    /// saved ones, in case saving them failed.
+    protected: Vec<PathBuf>,
     scan_cancel: Arc<AtomicBool>,
     clean_cancel: Arc<AtomicBool>,
 }
@@ -26,6 +35,9 @@ struct State {
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
     Mutex::new(State {
         last: None,
+        min_age_days: 0,
+        settings_file: None,
+        protected: Vec::new(),
         scan_cancel: Arc::new(AtomicBool::new(false)),
         clean_cancel: Arc::new(AtomicBool::new(false)),
     })
@@ -35,9 +47,25 @@ fn base() -> anyhow::Result<BaseDirs> {
     BaseDirs::from_system().ok_or_else(|| anyhow::anyhow!("cannot determine the home folder"))
 }
 
-fn rules() -> RuleSet {
-    let dir = dirs::home_dir().map(|h| h.join(".config/nkcleaner/rules"));
-    dir.and_then(|d| RuleSet::with_user_rules(&d).ok()).unwrap_or_else(RuleSet::builtin)
+/// Built-in rules plus the user's own. An error in one of the user's files is
+/// not ignored: that file may be there to keep something from being cleaned.
+fn rules() -> anyhow::Result<RuleSet> {
+    Ok(RuleSet::with_user_rules(&rules_dir(&base()?.home))?)
+}
+
+fn settings_path() -> anyhow::Result<PathBuf> {
+    match STATE.lock().unwrap().settings_file.clone() {
+        Some(f) => Ok(f),
+        None => Ok(settings_file(&base()?.home)),
+    }
+}
+
+/// The guard with every folder the user protected. Fails if the saved list
+/// cannot be read, so nothing is cleaned without it.
+fn guard(home: &Path) -> anyhow::Result<Guard> {
+    let mut protected = Settings::load(&settings_path()?)?.protected;
+    protected.extend(STATE.lock().unwrap().protected.iter().cloned());
+    Ok(Guard::new(home).with_protected(&protected))
 }
 
 // ---------- DTOs ----------
@@ -66,6 +94,8 @@ pub enum ItemKind {
 pub struct ScanOptions {
     pub roots: Vec<String>,
     pub excludes: Vec<String>,
+    /// Folders nothing is ever cleaned in.
+    pub protected_folders: Vec<String>,
     pub min_age_days: u32,
     pub include_projects: bool,
     pub include_caches: bool,
@@ -240,13 +270,110 @@ pub fn default_scan_options() -> ScanOptions {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
     let cfg = ScanConfig::for_home(&home);
     ScanOptions {
-        roots: cfg.roots.iter().map(|p| s(p)).collect(),
-        excludes: cfg.excludes.iter().map(|p| s(p)).collect(),
+        roots: strings(&cfg.roots),
+        excludes: strings(&cfg.excludes),
+        protected_folders: vec![],
         min_age_days: cfg.min_age_days as u32,
         include_projects: cfg.include_projects,
         include_caches: cfg.include_caches,
         check_git: cfg.check_git,
     }
+}
+
+fn strings(paths: &[PathBuf]) -> Vec<String> {
+    paths.iter().map(|p| s(p)).collect()
+}
+
+fn paths(strings: &[String]) -> Vec<PathBuf> {
+    strings.iter().map(PathBuf::from).collect()
+}
+
+/// The saved settings, or the defaults where nothing was saved. `file` replaces
+/// the usual settings file until the app closes; tests use it. If the file is
+/// broken these are the defaults and [`config_problem`] says why.
+#[frb(sync)]
+pub fn load_settings(file: Option<String>) -> ScanOptions {
+    {
+        let mut st = STATE.lock().unwrap();
+        st.settings_file = file.map(PathBuf::from);
+        st.protected.clear();
+    }
+    let saved =
+        settings_path().ok().and_then(|f| Settings::load(&f).ok()).unwrap_or_default();
+    let mut o = default_scan_options();
+    if let Some(v) = saved.roots {
+        o.roots = strings(&v);
+    }
+    if let Some(v) = saved.excludes {
+        o.excludes = strings(&v);
+    }
+    o.protected_folders = strings(&saved.protected);
+    o.min_age_days = saved.min_age_days.map_or(o.min_age_days, |d| d.min(3650) as u32);
+    o.include_projects = saved.include_projects.unwrap_or(o.include_projects);
+    o.include_caches = saved.include_caches.unwrap_or(o.include_caches);
+    o.check_git = saved.check_git.unwrap_or(o.check_git);
+    o
+}
+
+/// Save the settings. Never writes over a file that cannot be read, which
+/// would lose the protected folders listed in it.
+#[frb(sync)]
+pub fn save_settings(options: ScanOptions) -> anyhow::Result<()> {
+    STATE.lock().unwrap().protected = paths(&options.protected_folders);
+    let file = settings_path()?;
+    Settings::load(&file)?;
+    let d = default_scan_options();
+    fn changed<T: PartialEq>(v: T, default: T) -> Option<T> {
+        (v != default).then_some(v)
+    }
+    Settings {
+        roots: changed(paths(&options.roots), paths(&d.roots)),
+        excludes: changed(paths(&options.excludes), paths(&d.excludes)),
+        protected: paths(&options.protected_folders),
+        min_age_days: changed(options.min_age_days as u64, d.min_age_days as u64),
+        include_projects: changed(options.include_projects, d.include_projects),
+        include_caches: changed(options.include_caches, d.include_caches),
+        check_git: changed(options.check_git, d.check_git),
+    }
+    .save(&file)?;
+    Ok(())
+}
+
+/// What is wrong with the settings file or the user's own rules, if anything.
+/// Scanning works regardless, but nothing is cleaned until it is fixed.
+#[frb(sync)]
+pub fn config_problem() -> Option<String> {
+    let check = || -> anyhow::Result<()> {
+        Settings::load(&settings_path()?)?;
+        rules()?;
+        Ok(())
+    };
+    check().err().map(|e| e.to_string())
+}
+
+/// Running apps that must be closed before `paths` can be cleaned.
+pub fn apps_to_quit(paths: Vec<String>) -> Vec<String> {
+    let rules = rules().unwrap_or_else(|_| RuleSet::builtin());
+    let needed: Vec<_> = {
+        let st = STATE.lock().unwrap();
+        let Some(last) = st.last.as_ref() else { return vec![] };
+        last.candidates
+            .iter()
+            .filter(|c| paths.iter().any(|p| c.path == Path::new(p)))
+            .filter_map(|c| rules.cache(&c.rule_id))
+            .map(|r| r.quit_first.clone())
+            .filter(|q| !q.is_empty())
+            .collect()
+    };
+    if needed.is_empty() {
+        return vec![];
+    }
+    let running = RunningApps::now();
+    let mut apps: Vec<String> =
+        needed.iter().filter_map(|q| running.first_of(q)).map(|q| q.app.clone()).collect();
+    apps.sort();
+    apps.dedup();
+    apps
 }
 
 #[frb(sync)]
@@ -257,15 +384,16 @@ pub fn home_dir() -> String {
 /// Run a scan, streaming updates. Ends with `ScanUpdate::Done`.
 pub fn start_scan(options: ScanOptions, sink: StreamSink<ScanUpdate>) -> anyhow::Result<()> {
     let base = base()?;
-    let rules = rules();
+    let rules = rules().unwrap_or_else(|_| RuleSet::builtin());
     let cancel = {
         let mut st = STATE.lock().unwrap();
         st.scan_cancel = Arc::new(AtomicBool::new(false));
         st.scan_cancel.clone()
     };
     let mut cfg = ScanConfig::for_home(&base.home);
-    cfg.roots = options.roots.iter().map(PathBuf::from).collect();
-    cfg.excludes = options.excludes.iter().map(PathBuf::from).collect();
+    cfg.roots = paths(&options.roots);
+    cfg.excludes = paths(&options.excludes);
+    cfg.protected = paths(&options.protected_folders);
     cfg.min_age_days = options.min_age_days as u64;
     cfg.include_projects = options.include_projects;
     cfg.include_caches = options.include_caches;
@@ -293,7 +421,11 @@ pub fn start_scan(options: ScanOptions, sink: StreamSink<ScanUpdate>) -> anyhow:
         recoverable_safe: report.recoverable(Risk::Safe) as i64,
         recoverable_caution: report.recoverable(Risk::Caution) as i64,
     };
-    STATE.lock().unwrap().last = Some(report);
+    {
+        let mut st = STATE.lock().unwrap();
+        st.last = Some(report);
+        st.min_age_days = cfg.min_age_days;
+    }
     let _ = sink.lock().unwrap().add(ScanUpdate::Done(summary));
     Ok(())
 }
@@ -311,9 +443,9 @@ pub fn clean(
     sink: StreamSink<CleanUpdate>,
 ) -> anyhow::Result<()> {
     let base = base()?;
-    let rules = rules();
-    let guard = Guard::new(&base.home);
-    let (selected, cancel) = {
+    let rules = rules()?;
+    let guard = guard(&base.home)?;
+    let (selected, min_age_days, cancel) = {
         let mut st = STATE.lock().unwrap();
         st.clean_cancel = Arc::new(AtomicBool::new(false));
         let last = st.last.as_ref().ok_or_else(|| anyhow::anyhow!("run a scan first"))?;
@@ -321,7 +453,7 @@ pub fn clean(
             .iter()
             .filter_map(|p| last.candidates.iter().find(|c| c.path == Path::new(p)).cloned())
             .collect();
-        (selected, st.clean_cancel.clone())
+        (selected, st.min_age_days, st.clean_cancel.clone())
     };
     let opts = CleanOptions {
         mode: match method {
@@ -331,6 +463,7 @@ pub fn clean(
         },
         audit_log: default_audit_log(),
         allow_commands,
+        min_age_days,
     };
     let cleaner = Cleaner { rules: &rules, base: &base, guard: &guard };
     let report = cleaner.execute(&selected, &opts, &cancel, &|ev| {
