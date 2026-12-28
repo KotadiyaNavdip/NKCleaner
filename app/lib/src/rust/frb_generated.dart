@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2105909005;
+  int get rustContentHash => -678017937;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -85,6 +85,8 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiEngineCancelClean();
 
+  void crateApiEngineCancelMeasure();
+
   void crateApiEngineCancelScan();
 
   Stream<CleanUpdate> crateApiEngineClean({
@@ -97,6 +99,8 @@ abstract class RustLibApi extends BaseApi {
 
   ScanOptions crateApiEngineDefaultScanOptions();
 
+  Future<DiskFolder?> crateApiEngineDiskFolder({required String path});
+
   bool crateApiEngineHasFullDiskAccess();
 
   Future<List<HistoryEntry>> crateApiEngineHistory({required int limit});
@@ -105,7 +109,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiEngineInitApp();
 
+  Future<List<DiskItem>> crateApiEngineLargestFiles({required int limit});
+
   ScanOptions crateApiEngineLoadSettings({String? file});
+
+  Stream<DiskProgress> crateApiEngineMeasureDisk({required String root});
 
   Future<void> crateApiEngineOpenFullDiskAccessSettings();
 
@@ -116,6 +124,10 @@ abstract class RustLibApi extends BaseApi {
   Stream<ScanUpdate> crateApiEngineStartScan({required ScanOptions options});
 
   void crateApiEngineStopStatus();
+
+  Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
+    required List<String> paths,
+  });
 
   Future<List<Volume>> crateApiEngineVolumes();
 
@@ -181,12 +193,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "cancel_clean", argNames: []);
 
   @override
-  void crateApiEngineCancelScan() {
+  void crateApiEngineCancelMeasure() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEngineCancelMeasureConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineCancelMeasureConstMeta =>
+      const TaskConstMeta(debugName: "cancel_measure", argNames: []);
+
+  @override
+  void crateApiEngineCancelScan() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -221,7 +255,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 4,
+              funcId: 5,
               port: port_,
             );
           },
@@ -249,7 +283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -271,7 +305,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_scan_options,
@@ -288,12 +322,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "default_scan_options", argNames: []);
 
   @override
+  Future<DiskFolder?> crateApiEngineDiskFolder({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_disk_folder,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineDiskFolderConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineDiskFolderConstMeta =>
+      const TaskConstMeta(debugName: "disk_folder", argNames: ["path"]);
+
+  @override
   bool crateApiEngineHasFullDiskAccess() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -319,7 +381,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -343,7 +405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -368,7 +430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -387,13 +449,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
+  Future<List<DiskItem>> crateApiEngineLargestFiles({required int limit}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_disk_item,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineLargestFilesConstMeta,
+        argValues: [limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineLargestFilesConstMeta =>
+      const TaskConstMeta(debugName: "largest_files", argNames: ["limit"]);
+
+  @override
   ScanOptions crateApiEngineLoadSettings({String? file}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_String(file, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_scan_options,
@@ -410,6 +500,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "load_settings", argNames: ["file"]);
 
   @override
+  Stream<DiskProgress> crateApiEngineMeasureDisk({required String root}) {
+    final sink = RustStreamSink<DiskProgress>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(root, serializer);
+            sse_encode_StreamSink_disk_progress_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 15,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiEngineMeasureDiskConstMeta,
+          argValues: [root, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiEngineMeasureDiskConstMeta => const TaskConstMeta(
+    debugName: "measure_disk",
+    argNames: ["root", "sink"],
+  );
+
+  @override
   Future<void> crateApiEngineOpenFullDiskAccessSettings() {
     return handler.executeNormal(
       NormalTask(
@@ -418,7 +543,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 16,
             port: port_,
           );
         },
@@ -449,7 +574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 17,
             port: port_,
           );
         },
@@ -474,7 +599,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_scan_options(options, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -503,7 +628,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 15,
+              funcId: 19,
               port: port_,
             );
           },
@@ -531,7 +656,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -548,6 +673,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "stop_status", argNames: []);
 
   @override
+  Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
+    required List<String> paths,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(paths, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_clean_result_item,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineTrashDiskItemsConstMeta,
+        argValues: [paths],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineTrashDiskItemsConstMeta =>
+      const TaskConstMeta(debugName: "trash_disk_items", argNames: ["paths"]);
+
+  @override
   Future<List<Volume>> crateApiEngineVolumes() {
     return handler.executeNormal(
       NormalTask(
@@ -556,7 +711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 22,
             port: port_,
           );
         },
@@ -586,7 +741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 18,
+              funcId: 23,
               port: port_,
             );
           },
@@ -614,6 +769,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   RustStreamSink<CleanUpdate> dco_decode_StreamSink_clean_update_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<DiskProgress> dco_decode_StreamSink_disk_progress_Sse(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -658,6 +821,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CleanResultItem dco_decode_box_autoadd_clean_result_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_clean_result_item(raw);
+  }
+
+  @protected
+  DiskFolder dco_decode_box_autoadd_disk_folder(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_disk_folder(raw);
   }
 
   @protected
@@ -767,6 +936,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DiskFolder dco_decode_disk_folder(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return DiskFolder(
+      path: dco_decode_String(arr[0]),
+      bytes: dco_decode_i_64(arr[1]),
+      files: dco_decode_i_64(arr[2]),
+      partial: dco_decode_bool(arr[3]),
+      items: dco_decode_list_disk_item(arr[4]),
+      smallCount: dco_decode_i_64(arr[5]),
+      smallBytes: dco_decode_i_64(arr[6]),
+    );
+  }
+
+  @protected
+  DiskItem dco_decode_disk_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return DiskItem(
+      path: dco_decode_String(arr[0]),
+      kind: dco_decode_disk_kind(arr[1]),
+      bytes: dco_decode_i_64(arr[2]),
+      files: dco_decode_i_64(arr[3]),
+      modified: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      measured: dco_decode_bool(arr[5]),
+      partial: dco_decode_bool(arr[6]),
+      locked: dco_decode_opt_String(arr[7]),
+    );
+  }
+
+  @protected
+  DiskKind dco_decode_disk_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DiskKind.values[raw as int];
+  }
+
+  @protected
+  DiskProgress dco_decode_disk_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DiskProgress(
+      files: dco_decode_i_64(arr[0]),
+      bytes: dco_decode_i_64(arr[1]),
+      root: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -814,6 +1037,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CleanResultItem> dco_decode_list_clean_result_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_clean_result_item).toList();
+  }
+
+  @protected
+  List<DiskItem> dco_decode_list_disk_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_disk_item).toList();
+  }
+
+  @protected
   List<HistoryEntry> dco_decode_list_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_history_entry).toList();
@@ -847,6 +1082,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  DiskFolder? dco_decode_opt_box_autoadd_disk_folder(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_disk_folder(raw);
   }
 
   @protected
@@ -1042,6 +1283,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<DiskProgress> sse_decode_StreamSink_disk_progress_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<ScanUpdate> sse_decode_StreamSink_scan_update_Sse(
     SseDeserializer deserializer,
   ) {
@@ -1084,6 +1333,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_clean_result_item(deserializer));
+  }
+
+  @protected
+  DiskFolder sse_decode_box_autoadd_disk_folder(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_disk_folder(deserializer));
   }
 
   @protected
@@ -1224,6 +1479,66 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DiskFolder sse_decode_disk_folder(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_bytes = sse_decode_i_64(deserializer);
+    var var_files = sse_decode_i_64(deserializer);
+    var var_partial = sse_decode_bool(deserializer);
+    var var_items = sse_decode_list_disk_item(deserializer);
+    var var_smallCount = sse_decode_i_64(deserializer);
+    var var_smallBytes = sse_decode_i_64(deserializer);
+    return DiskFolder(
+      path: var_path,
+      bytes: var_bytes,
+      files: var_files,
+      partial: var_partial,
+      items: var_items,
+      smallCount: var_smallCount,
+      smallBytes: var_smallBytes,
+    );
+  }
+
+  @protected
+  DiskItem sse_decode_disk_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_kind = sse_decode_disk_kind(deserializer);
+    var var_bytes = sse_decode_i_64(deserializer);
+    var var_files = sse_decode_i_64(deserializer);
+    var var_modified = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_measured = sse_decode_bool(deserializer);
+    var var_partial = sse_decode_bool(deserializer);
+    var var_locked = sse_decode_opt_String(deserializer);
+    return DiskItem(
+      path: var_path,
+      kind: var_kind,
+      bytes: var_bytes,
+      files: var_files,
+      modified: var_modified,
+      measured: var_measured,
+      partial: var_partial,
+      locked: var_locked,
+    );
+  }
+
+  @protected
+  DiskKind sse_decode_disk_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DiskKind.values[inner];
+  }
+
+  @protected
+  DiskProgress sse_decode_disk_progress(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_files = sse_decode_i_64(deserializer);
+    var var_bytes = sse_decode_i_64(deserializer);
+    var var_root = sse_decode_opt_String(deserializer);
+    return DiskProgress(files: var_files, bytes: var_bytes, root: var_root);
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
@@ -1277,6 +1592,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CleanResultItem> sse_decode_list_clean_result_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CleanResultItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_clean_result_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DiskItem> sse_decode_list_disk_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DiskItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_disk_item(deserializer));
     }
     return ans_;
   }
@@ -1339,6 +1680,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DiskFolder? sse_decode_opt_box_autoadd_disk_folder(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_disk_folder(deserializer));
     } else {
       return null;
     }
@@ -1591,6 +1945,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_disk_progress_Sse(
+    RustStreamSink<DiskProgress> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_disk_progress,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_scan_update_Sse(
     RustStreamSink<ScanUpdate> self,
     SseSerializer serializer,
@@ -1652,6 +2023,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_clean_result_item(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_disk_folder(
+    DiskFolder self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_disk_folder(self, serializer);
   }
 
   @protected
@@ -1771,6 +2151,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_disk_folder(DiskFolder self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_i_64(self.bytes, serializer);
+    sse_encode_i_64(self.files, serializer);
+    sse_encode_bool(self.partial, serializer);
+    sse_encode_list_disk_item(self.items, serializer);
+    sse_encode_i_64(self.smallCount, serializer);
+    sse_encode_i_64(self.smallBytes, serializer);
+  }
+
+  @protected
+  void sse_encode_disk_item(DiskItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_disk_kind(self.kind, serializer);
+    sse_encode_i_64(self.bytes, serializer);
+    sse_encode_i_64(self.files, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.modified, serializer);
+    sse_encode_bool(self.measured, serializer);
+    sse_encode_bool(self.partial, serializer);
+    sse_encode_opt_String(self.locked, serializer);
+  }
+
+  @protected
+  void sse_encode_disk_kind(DiskKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_disk_progress(DiskProgress self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.files, serializer);
+    sse_encode_i_64(self.bytes, serializer);
+    sse_encode_opt_String(self.root, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
@@ -1812,6 +2231,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_clean_result_item(
+    List<CleanResultItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_clean_result_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_disk_item(
+    List<DiskItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_disk_item(item, serializer);
     }
   }
 
@@ -1875,6 +2318,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_disk_folder(
+    DiskFolder? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_disk_folder(self, serializer);
     }
   }
 

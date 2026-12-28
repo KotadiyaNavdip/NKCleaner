@@ -281,6 +281,24 @@ impl Guard {
         self.check_location(path, None)
     }
 
+    /// For a file or folder the user picked, which no rule vouches for. Also
+    /// refuses a folder that holds a protected one.
+    pub fn check_any(&self, path: &Path) -> Result<PathBuf, GuardError> {
+        let canon = match real_metadata(path)?.is_dir() {
+            true => self.check(path, None)?,
+            false => self.check_file(path)?,
+        };
+        match self
+            .exact
+            .iter()
+            .chain(&self.areas)
+            .find(|p| is_within(p, &canon) && p.exists())
+        {
+            Some(p) => Err(GuardError::Protected(p.display().to_string())),
+            None => Ok(canon),
+        }
+    }
+
     fn check_location(&self, path: &Path, root: Option<&Path>) -> Result<PathBuf, GuardError> {
         // Resolve symlinked parents so every comparison below is against the
         // real location.

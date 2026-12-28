@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `guard`, `paths`, `project_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
+// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `disk_item`, `guard`, `paths`, `project_item`, `result_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -58,6 +58,24 @@ Stream<CleanUpdate> clean({
 void cancelClean() => RustLib.instance.api.crateApiEngineCancelClean();
 
 Future<List<Volume>> volumes() => RustLib.instance.api.crateApiEngineVolumes();
+
+/// Measure everything in a folder. Ends without a `root` if cancelled.
+Stream<DiskProgress> measureDisk({required String root}) =>
+    RustLib.instance.api.crateApiEngineMeasureDisk(root: root);
+
+void cancelMeasure() => RustLib.instance.api.crateApiEngineCancelMeasure();
+
+/// One folder of the last measured tree.
+Future<DiskFolder?> diskFolder({required String path}) =>
+    RustLib.instance.api.crateApiEngineDiskFolder(path: path);
+
+/// The largest files anywhere in the last measured tree.
+Future<List<DiskItem>> largestFiles({required int limit}) =>
+    RustLib.instance.api.crateApiEngineLargestFiles(limit: limit);
+
+/// Move items of the last measured tree to the Trash. Never deletes for good.
+Future<List<CleanResultItem>> trashDiskItems({required List<String> paths}) =>
+    RustLib.instance.api.crateApiEngineTrashDiskItems(paths: paths);
 
 /// Read the system status every two seconds until [`stop_status`].
 Stream<SystemStatus> watchStatus() =>
@@ -221,6 +239,137 @@ sealed class CleanUpdate with _$CleanUpdate {
     required PlatformInt64 skipped,
     required bool cancelled,
   }) = CleanUpdate_Done;
+}
+
+class DiskFolder {
+  final String path;
+  final PlatformInt64 bytes;
+  final PlatformInt64 files;
+  final bool partial;
+  final List<DiskItem> items;
+
+  /// Files and folders too small to list.
+  final PlatformInt64 smallCount;
+  final PlatformInt64 smallBytes;
+
+  const DiskFolder({
+    required this.path,
+    required this.bytes,
+    required this.files,
+    required this.partial,
+    required this.items,
+    required this.smallCount,
+    required this.smallBytes,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^
+      bytes.hashCode ^
+      files.hashCode ^
+      partial.hashCode ^
+      items.hashCode ^
+      smallCount.hashCode ^
+      smallBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiskFolder &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          bytes == other.bytes &&
+          files == other.files &&
+          partial == other.partial &&
+          items == other.items &&
+          smallCount == other.smallCount &&
+          smallBytes == other.smallBytes;
+}
+
+/// A file or folder in the measured folder.
+class DiskItem {
+  final String path;
+  final DiskKind kind;
+  final PlatformInt64 bytes;
+  final PlatformInt64 files;
+
+  /// When a file was last changed.
+  final PlatformInt64? modified;
+
+  /// False if it could not be opened, so its size is unknown.
+  final bool measured;
+
+  /// Something inside could not be measured.
+  final bool partial;
+
+  /// Why it can't be moved to the Trash, if so.
+  final String? locked;
+
+  const DiskItem({
+    required this.path,
+    required this.kind,
+    required this.bytes,
+    required this.files,
+    this.modified,
+    required this.measured,
+    required this.partial,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^
+      kind.hashCode ^
+      bytes.hashCode ^
+      files.hashCode ^
+      modified.hashCode ^
+      measured.hashCode ^
+      partial.hashCode ^
+      locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiskItem &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          kind == other.kind &&
+          bytes == other.bytes &&
+          files == other.files &&
+          modified == other.modified &&
+          measured == other.measured &&
+          partial == other.partial &&
+          locked == other.locked;
+}
+
+enum DiskKind {
+  folder,
+
+  /// A folder that acts as one item, such as an app.
+  package,
+  file,
+}
+
+class DiskProgress {
+  final PlatformInt64 files;
+  final PlatformInt64 bytes;
+
+  /// The measured folder, once it is done.
+  final String? root;
+
+  const DiskProgress({required this.files, required this.bytes, this.root});
+
+  @override
+  int get hashCode => files.hashCode ^ bytes.hashCode ^ root.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiskProgress &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          bytes == other.bytes &&
+          root == other.root;
 }
 
 class HistoryEntry {

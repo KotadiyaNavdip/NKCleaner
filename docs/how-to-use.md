@@ -120,6 +120,26 @@ running, its items are skipped.
 Every item you cleaned, with its original place, date and size, and anything
 that failed or was skipped.
 
+### Disk
+
+![The Disk page](images/disk.png)
+
+See what takes up space in your home folder, a whole disk or any other folder.
+Click a folder to open it. **Largest files** lists the 100 largest files from
+all its folders.
+
+You can tick files and folders and move them to the Trash. NKCleaner can't judge
+these for you, because they are your own files and no tool makes them again. So
+it asks first, and it never deletes them permanently.
+
+- Items with a lock can only be viewed, for example system folders, your
+  Documents folder itself and folders you protected in Settings.
+- Items under 1 MB are counted together as "smaller items".
+- "Not measured" means NKCleaner may not open the folder. On macOS, Full Disk
+  Access lets it measure most of them.
+- Moving a file may free less than its size, because macOS can share the space
+  between copies of a file.
+
 ### Status
 
 ![The Status page](images/status.png)

@@ -325,6 +325,66 @@ class _SampleEngine implements RustLibApi {
   }
 
   @override
+  Stream<DiskProgress> crateApiEngineMeasureDisk({required String root}) =>
+      Stream.value(
+        DiskProgress(files: 1204518, bytes: 312400 * _mb, root: root),
+      );
+
+  @override
+  void crateApiEngineCancelMeasure() {}
+
+  @override
+  Future<DiskFolder?> crateApiEngineDiskFolder({required String path}) async {
+    DiskItem item(
+      String name,
+      int megabytes,
+      int files, {
+      DiskKind kind = DiskKind.folder,
+      bool measured = true,
+      String? locked,
+    }) => DiskItem(
+      path: '$path/$name',
+      kind: kind,
+      bytes: megabytes * _mb,
+      files: files,
+      modified: kind == DiskKind.file
+          ? DateTime.now().millisecondsSinceEpoch ~/ 1000 - 40 * 86400
+          : null,
+      measured: measured,
+      partial: false,
+      locked: locked,
+    );
+    const protected = 'path is a protected folder';
+    return DiskFolder(
+      path: path,
+      bytes: 312400 * _mb,
+      files: 1204518,
+      partial: false,
+      items: [
+        item('Library', 118200, 402118, locked: protected),
+        item('Developer', 86400, 611004, locked: protected),
+        item('Movies', 48900, 212, locked: protected),
+        item('Virtual Machines', 34100, 46),
+        item('Downloads', 14800, 873, locked: protected),
+        item('old-backup.tar.gz', 6200, 1, kind: DiskKind.file),
+        item('Documents', 2900, 4122, locked: protected),
+      ],
+      smallCount: 38,
+      smallBytes: 900 * _mb,
+    );
+  }
+
+  @override
+  Future<List<DiskItem>> crateApiEngineLargestFiles({
+    required int limit,
+  }) async => const [];
+
+  @override
+  Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
+    required List<String> paths,
+  }) async => const [];
+
+  @override
   void crateApiEngineStopStatus() {}
 
   static final _processes = [
@@ -544,6 +604,11 @@ void main() {
 
     state.go(AppPage.history);
     await save('history');
+    state.go(AppPage.disk);
+    state.disk.measure(state.home);
+    await tester.pumpAndSettle();
+    state.disk.toggle(state.disk.items[3]);
+    await save('disk');
     state.go(AppPage.status);
     await save('status');
     state.go(AppPage.settings);

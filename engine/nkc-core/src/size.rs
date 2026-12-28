@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Mutex;
 
 /// (device, inode)
-type InodeKey = (u64, u64);
+pub(crate) type InodeKey = (u64, u64);
 /// (link count, links seen inside the tree, physical bytes)
 type LinkState = (u64, u64, u64);
 
@@ -101,23 +101,24 @@ pub(crate) fn measure_file(entry: &std::fs::DirEntry, md: &std::fs::Metadata) ->
 }
 
 /// Space a file takes on disk, and its identity and link count if known.
-struct FileUsage {
-    physical: u64,
-    link: Option<(InodeKey, u64)>,
+pub(crate) struct FileUsage {
+    pub physical: u64,
+    /// Its link count is the second value.
+    pub link: Option<(InodeKey, u64)>,
 }
 
 #[cfg(unix)]
-fn dir_bytes(md: &std::fs::Metadata) -> u64 {
+pub(crate) fn dir_bytes(md: &std::fs::Metadata) -> u64 {
     use std::os::unix::fs::MetadataExt;
     md.blocks() * 512
 }
 #[cfg(not(unix))]
-fn dir_bytes(_md: &std::fs::Metadata) -> u64 {
+pub(crate) fn dir_bytes(_md: &std::fs::Metadata) -> u64 {
     0
 }
 
 #[cfg(unix)]
-fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
+pub(crate) fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
     use std::os::unix::fs::MetadataExt;
     FileUsage {
         physical: md.blocks() * 512,
@@ -130,7 +131,7 @@ fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
 /// permission, works while another program has the file open, and does not
 /// download OneDrive files that exist only in the cloud.
 #[cfg(windows)]
-fn file_usage(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
+pub(crate) fn file_usage(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
@@ -189,7 +190,7 @@ fn file_usage(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
+pub(crate) fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> FileUsage {
     FileUsage {
         physical: md.len(),
         link: None,

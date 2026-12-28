@@ -6,6 +6,7 @@
 
 pub mod activity;
 pub mod clean;
+pub mod explore;
 pub mod guard;
 pub mod installers;
 pub mod model;

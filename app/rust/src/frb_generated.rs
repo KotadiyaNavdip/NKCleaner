@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2105909005;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -678017937;
 
 // Section: executor
 
@@ -105,6 +105,37 @@ fn wire__crate__api__engine__cancel_clean_impl(
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>({
                     crate::api::engine::cancel_clean();
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__engine__cancel_measure_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cancel_measure",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::engine::cancel_measure();
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -246,6 +277,41 @@ fn wire__crate__api__engine__default_scan_options_impl(
         },
     )
 }
+fn wire__crate__api__engine__disk_folder_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "disk_folder",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::disk_folder(api_path)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__has_full_disk_access_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -371,6 +437,41 @@ fn wire__crate__api__engine__init_app_impl(
         },
     )
 }
+fn wire__crate__api__engine__largest_files_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "largest_files",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_limit = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::largest_files(api_limit)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__load_settings_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -398,6 +499,45 @@ fn wire__crate__api__engine__load_settings_impl(
                 let output_ok = Ok::<_, ()>(crate::api::engine::load_settings(api_file))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__engine__measure_disk_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "measure_disk",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_root = <String>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::engine::DiskProgress,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::measure_disk(api_root, api_sink)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -572,6 +712,41 @@ fn wire__crate__api__engine__stop_status_impl(
         },
     )
 }
+fn wire__crate__api__engine__trash_disk_items_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "trash_disk_items",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::trash_disk_items(api_paths)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__volumes_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -655,6 +830,16 @@ impl SseDecode for flutter_rust_bridge::for_generated::anyhow::Error {
 
 impl SseDecode
     for StreamSink<crate::api::engine::CleanUpdate, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<crate::api::engine::DiskProgress, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -821,6 +1006,79 @@ impl SseDecode for crate::api::engine::CleanUpdate {
     }
 }
 
+impl SseDecode for crate::api::engine::DiskFolder {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_bytes = <i64>::sse_decode(deserializer);
+        let mut var_files = <i64>::sse_decode(deserializer);
+        let mut var_partial = <bool>::sse_decode(deserializer);
+        let mut var_items = <Vec<crate::api::engine::DiskItem>>::sse_decode(deserializer);
+        let mut var_smallCount = <i64>::sse_decode(deserializer);
+        let mut var_smallBytes = <i64>::sse_decode(deserializer);
+        return crate::api::engine::DiskFolder {
+            path: var_path,
+            bytes: var_bytes,
+            files: var_files,
+            partial: var_partial,
+            items: var_items,
+            small_count: var_smallCount,
+            small_bytes: var_smallBytes,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::DiskItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::engine::DiskKind>::sse_decode(deserializer);
+        let mut var_bytes = <i64>::sse_decode(deserializer);
+        let mut var_files = <i64>::sse_decode(deserializer);
+        let mut var_modified = <Option<i64>>::sse_decode(deserializer);
+        let mut var_measured = <bool>::sse_decode(deserializer);
+        let mut var_partial = <bool>::sse_decode(deserializer);
+        let mut var_locked = <Option<String>>::sse_decode(deserializer);
+        return crate::api::engine::DiskItem {
+            path: var_path,
+            kind: var_kind,
+            bytes: var_bytes,
+            files: var_files,
+            modified: var_modified,
+            measured: var_measured,
+            partial: var_partial,
+            locked: var_locked,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::DiskKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::engine::DiskKind::Folder,
+            1 => crate::api::engine::DiskKind::Package,
+            2 => crate::api::engine::DiskKind::File,
+            _ => unreachable!("Invalid variant for DiskKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::DiskProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_files = <i64>::sse_decode(deserializer);
+        let mut var_bytes = <i64>::sse_decode(deserializer);
+        let mut var_root = <Option<String>>::sse_decode(deserializer);
+        return crate::api::engine::DiskProgress {
+            files: var_files,
+            bytes: var_bytes,
+            root: var_root,
+        };
+    }
+}
+
 impl SseDecode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -884,6 +1142,32 @@ impl SseDecode for Vec<String> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::engine::CleanResultItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::engine::CleanResultItem>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::engine::DiskItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::engine::DiskItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -954,6 +1238,17 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::engine::DiskFolder> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::engine::DiskFolder>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1211,19 +1506,23 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__engine__apps_to_quit_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__engine__clean_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__engine__history_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__engine__open_full_disk_access_settings_impl(
+        5 => wire__crate__api__engine__clean_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__engine__disk_folder_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__engine__history_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__engine__largest_files_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__engine__measure_disk_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__engine__open_full_disk_access_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__engine__reveal_path_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__engine__start_scan_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__engine__volumes_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__engine__watch_status_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__engine__reveal_path_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__engine__start_scan_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__engine__trash_disk_items_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__engine__volumes_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__engine__watch_status_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1237,14 +1536,15 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         2 => wire__crate__api__engine__cancel_clean_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__engine__cancel_scan_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__engine__config_problem_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__engine__default_scan_options_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__engine__has_full_disk_access_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__engine__home_dir_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__engine__load_settings_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__engine__save_settings_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__engine__stop_status_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__engine__cancel_measure_impl(ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__engine__cancel_scan_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__engine__config_problem_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__engine__default_scan_options_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__engine__has_full_disk_access_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__engine__home_dir_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__engine__load_settings_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__engine__save_settings_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__engine__stop_status_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1397,6 +1697,97 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::CleanUpdate>
     for crate::api::engine::CleanUpdate
 {
     fn into_into_dart(self) -> crate::api::engine::CleanUpdate {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DiskFolder {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+            self.files.into_into_dart().into_dart(),
+            self.partial.into_into_dart().into_dart(),
+            self.items.into_into_dart().into_dart(),
+            self.small_count.into_into_dart().into_dart(),
+            self.small_bytes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::DiskFolder
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DiskFolder>
+    for crate::api::engine::DiskFolder
+{
+    fn into_into_dart(self) -> crate::api::engine::DiskFolder {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DiskItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+            self.files.into_into_dart().into_dart(),
+            self.modified.into_into_dart().into_dart(),
+            self.measured.into_into_dart().into_dart(),
+            self.partial.into_into_dart().into_dart(),
+            self.locked.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::engine::DiskItem {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DiskItem>
+    for crate::api::engine::DiskItem
+{
+    fn into_into_dart(self) -> crate::api::engine::DiskItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DiskKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Folder => 0.into_dart(),
+            Self::Package => 1.into_dart(),
+            Self::File => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::engine::DiskKind {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DiskKind>
+    for crate::api::engine::DiskKind
+{
+    fn into_into_dart(self) -> crate::api::engine::DiskKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DiskProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.files.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+            self.root.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::DiskProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DiskProgress>
+    for crate::api::engine::DiskProgress
+{
+    fn into_into_dart(self) -> crate::api::engine::DiskProgress {
         self
     }
 }
@@ -1705,6 +2096,15 @@ impl SseEncode
 }
 
 impl SseEncode
+    for StreamSink<crate::api::engine::DiskProgress, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
     for StreamSink<crate::api::engine::ScanUpdate, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1838,6 +2238,59 @@ impl SseEncode for crate::api::engine::CleanUpdate {
     }
 }
 
+impl SseEncode for crate::api::engine::DiskFolder {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <i64>::sse_encode(self.bytes, serializer);
+        <i64>::sse_encode(self.files, serializer);
+        <bool>::sse_encode(self.partial, serializer);
+        <Vec<crate::api::engine::DiskItem>>::sse_encode(self.items, serializer);
+        <i64>::sse_encode(self.small_count, serializer);
+        <i64>::sse_encode(self.small_bytes, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::DiskItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <crate::api::engine::DiskKind>::sse_encode(self.kind, serializer);
+        <i64>::sse_encode(self.bytes, serializer);
+        <i64>::sse_encode(self.files, serializer);
+        <Option<i64>>::sse_encode(self.modified, serializer);
+        <bool>::sse_encode(self.measured, serializer);
+        <bool>::sse_encode(self.partial, serializer);
+        <Option<String>>::sse_encode(self.locked, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::DiskKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::engine::DiskKind::Folder => 0,
+                crate::api::engine::DiskKind::Package => 1,
+                crate::api::engine::DiskKind::File => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::engine::DiskProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.files, serializer);
+        <i64>::sse_encode(self.bytes, serializer);
+        <Option<String>>::sse_encode(self.root, serializer);
+    }
+}
+
 impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1899,6 +2352,26 @@ impl SseEncode for Vec<String> {
     }
 }
 
+impl SseEncode for Vec<crate::api::engine::CleanResultItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::engine::CleanResultItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::engine::DiskItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::engine::DiskItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::engine::HistoryEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1955,6 +2428,16 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::engine::DiskFolder> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::engine::DiskFolder>::sse_encode(value, serializer);
         }
     }
 }

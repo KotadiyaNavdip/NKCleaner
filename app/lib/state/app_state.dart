@@ -28,6 +28,7 @@ import '../src/rust/api/engine.dart'
         ScanUpdate_Tool,
         ToolUsageItem,
         Volume;
+import 'disk_explorer.dart';
 
 enum AppPage {
   dashboard,
@@ -36,6 +37,7 @@ enum AppPage {
   aiTools,
   installers,
   review,
+  disk,
   status,
   history,
   settings,
@@ -83,6 +85,14 @@ class AppState extends ChangeNotifier {
   List<Volume> volumes = [];
   List<HistoryEntry> history = [];
   bool fullDiskAccess = rust.hasFullDiskAccess();
+
+  /// The Disk page. Kept here so its result survives a change of page.
+  late final DiskExplorer disk = DiskExplorer(
+    onRemoved: () {
+      refreshVolumes();
+      refreshHistory();
+    },
+  );
 
   Timer? _notifyTimer;
 
@@ -413,6 +423,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _scanSub?.cancel();
     _notifyTimer?.cancel();
+    disk.dispose();
     super.dispose();
   }
 }

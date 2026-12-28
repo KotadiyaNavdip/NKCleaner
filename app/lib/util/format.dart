@@ -77,6 +77,18 @@ String parentPath(String path) {
   return i <= 0 ? path : path.substring(0, i);
 }
 
+/// Every folder from [root] down to [path], which is [root] or inside it.
+List<String> breadcrumbs(String root, String path) {
+  final separator = root.contains(r'\') ? r'\' : '/';
+  final out = [root];
+  for (final name in path.substring(root.length).split(separator)) {
+    if (name.isEmpty) continue;
+    final last = out.last;
+    out.add(last.endsWith(separator) ? '$last$name' : '$last$separator$name');
+  }
+  return out;
+}
+
 /// The last [n] names in [path] (all of them if there are fewer).
 String pathTail(String path, int n) {
   final parts = pathParts(path);

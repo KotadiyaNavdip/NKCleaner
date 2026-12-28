@@ -50,6 +50,13 @@ void main() {
     expect(formatUptime(6 * 86400 + 4 * 3600), '6d 4h');
   });
 
+  test('breadcrumbs', () {
+    expect(breadcrumbs('/', '/'), ['/']);
+    expect(breadcrumbs('/', '/Users/a'), ['/', '/Users', '/Users/a']);
+    expect(breadcrumbs('/Users/a', '/Users/a/x'), ['/Users/a', '/Users/a/x']);
+    expect(breadcrumbs(r'C:\', r'C:\Users'), [r'C:\', r'C:\Users']);
+  });
+
   test('parentPath', () {
     expect(parentPath('/Users/a/Downloads/x.dmg'), '/Users/a/Downloads');
     expect(parentPath(r'C:\Users\a\setup.exe'), r'C:\Users\a');

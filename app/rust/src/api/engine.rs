@@ -5,7 +5,9 @@
 //! The core cleaner then re-validates every candidate against rules and guard.
 
 use flutter_rust_bridge::frb;
-use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::clean::{
+    default_audit_log, AuditLog, CleanEvent, CleanItem, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::explore::{Entry, EntryKind, ExploreOptions, Tree};
 use nkc_core::guard::Guard;
 use nkc_core::paths::BaseDirs;
 use nkc_core::rules::RuleSet;
@@ -485,18 +487,7 @@ pub fn clean(
         let update = match ev {
             CleanEvent::Started { total } => CleanUpdate::Started { total: total as i64 },
             CleanEvent::Item { index, item } => {
-                let (status, detail) = match item.outcome {
-                    Outcome::WouldRemove => (CleanStatus::WouldRemove, None),
-                    Outcome::Trashed => (CleanStatus::Trashed, None),
-                    Outcome::Deleted => (CleanStatus::Deleted, None),
-                    Outcome::CommandRan => (CleanStatus::CommandRan, None),
-                    Outcome::Skipped(w) => (CleanStatus::Skipped, Some(w)),
-                    Outcome::Failed(w) => (CleanStatus::Failed, Some(w)),
-                };
-                CleanUpdate::Item {
-                    index: index as i64,
-                    item: CleanResultItem { path: s(&item.path), bytes: item.bytes as i64, status, detail },
-                }
+                CleanUpdate::Item { index: index as i64, item: result_item(item) }
             }
         };
         let _ = sink.add(update);
@@ -519,6 +510,18 @@ pub fn clean(
     Ok(())
 }
 
+fn result_item(item: CleanItem) -> CleanResultItem {
+    let (status, detail) = match item.outcome {
+        Outcome::WouldRemove => (CleanStatus::WouldRemove, None),
+        Outcome::Trashed => (CleanStatus::Trashed, None),
+        Outcome::Deleted => (CleanStatus::Deleted, None),
+        Outcome::CommandRan => (CleanStatus::CommandRan, None),
+        Outcome::Skipped(w) => (CleanStatus::Skipped, Some(w)),
+        Outcome::Failed(w) => (CleanStatus::Failed, Some(w)),
+    };
+    CleanResultItem { path: s(&item.path), bytes: item.bytes as i64, status, detail }
+}
+
 #[frb(sync)]
 pub fn cancel_clean() {
     STATE.lock().unwrap().clean_cancel.store(true, Ordering::Relaxed);
@@ -536,6 +539,136 @@ fn volume(v: nkc_core::VolumeInfo) -> Volume {
         total_bytes: v.total_bytes as i64,
         available_bytes: v.available_bytes as i64,
         removable: v.removable,
+    }
+}
+
+pub enum DiskKind {
+    Folder,
+    /// A folder that acts as one item, such as an app.
+    Package,
+    File,
+}
+
+/// A file or folder in the measured folder.
+pub struct DiskItem {
+    pub path: String,
+    pub kind: DiskKind,
+    pub bytes: i64,
+    pub files: i64,
+    /// When a file was last changed.
+    pub modified: Option<i64>,
+    /// False if it could not be opened, so its size is unknown.
+    pub measured: bool,
+    /// Something inside could not be measured.
+    pub partial: bool,
+    /// Why it can't be moved to the Trash, if so.
+    pub locked: Option<String>,
+}
+
+pub struct DiskFolder {
+    pub path: String,
+    pub bytes: i64,
+    pub files: i64,
+    pub partial: bool,
+    pub items: Vec<DiskItem>,
+    /// Files and folders too small to list.
+    pub small_count: i64,
+    pub small_bytes: i64,
+}
+
+pub struct DiskProgress {
+    pub files: i64,
+    pub bytes: i64,
+    /// The measured folder, once it is done.
+    pub root: Option<String>,
+}
+
+/// The last measured folder. Its paths are the only ones [`trash_disk_items`]
+/// accepts.
+static TREE: Mutex<Option<Tree>> = Mutex::new(None);
+static MEASURE_CANCEL: LazyLock<Mutex<Arc<AtomicBool>>> = LazyLock::new(Mutex::default);
+
+/// Measure everything in a folder. Ends without a `root` if cancelled.
+pub fn measure_disk(root: String, sink: StreamSink<DiskProgress>) -> anyhow::Result<()> {
+    let home = base()?.home;
+    let cancel = Arc::new(AtomicBool::new(false));
+    std::mem::replace(&mut *MEASURE_CANCEL.lock().unwrap(), cancel.clone())
+        .store(true, Ordering::Relaxed);
+    let tree = Tree::scan(Path::new(&root), &ExploreOptions::new(&home), &cancel, &|p| {
+        let _ = sink.add(DiskProgress {
+            files: p.files as i64,
+            bytes: p.bytes as i64,
+            root: None,
+        });
+    })
+    .map_err(anyhow::Error::msg)?;
+    if let Some(tree) = tree {
+        let done = DiskProgress {
+            files: tree.files() as i64,
+            bytes: tree.bytes() as i64,
+            root: Some(s(tree.root())),
+        };
+        *TREE.lock().unwrap() = Some(tree);
+        let _ = sink.add(done);
+    }
+    Ok(())
+}
+
+#[frb(sync)]
+pub fn cancel_measure() {
+    MEASURE_CANCEL.lock().unwrap().store(true, Ordering::Relaxed);
+}
+
+/// One folder of the last measured tree.
+pub fn disk_folder(path: String) -> anyhow::Result<Option<DiskFolder>> {
+    let guard = guard(&base()?.home)?;
+    let tree = TREE.lock().unwrap();
+    let Some(tree) = tree.as_ref() else { return Ok(None) };
+    Ok(tree.folder(Path::new(&path)).map(|f| DiskFolder {
+        path: s(&f.path),
+        bytes: f.bytes as i64,
+        files: f.files as i64,
+        partial: f.partial,
+        items: f.entries.into_iter().map(|e| disk_item(e, tree, &guard)).collect(),
+        small_count: f.small_count as i64,
+        small_bytes: f.small_bytes as i64,
+    }))
+}
+
+/// The largest files anywhere in the last measured tree.
+pub fn largest_files(limit: u32) -> anyhow::Result<Vec<DiskItem>> {
+    let guard = guard(&base()?.home)?;
+    let tree = TREE.lock().unwrap();
+    let Some(tree) = tree.as_ref() else { return Ok(vec![]) };
+    Ok(tree.largest(limit as usize).into_iter().map(|e| disk_item(e, tree, &guard)).collect())
+}
+
+/// Move items of the last measured tree to the Trash. Never deletes for good.
+pub fn trash_disk_items(paths: Vec<String>) -> anyhow::Result<Vec<CleanResultItem>> {
+    let guard = guard(&base()?.home)?;
+    let mut tree = TREE.lock().unwrap();
+    let tree = tree.as_mut().ok_or_else(|| anyhow::anyhow!("measure a folder first"))?;
+    let mut log = AuditLog::open(default_audit_log().as_deref());
+    Ok(paths
+        .iter()
+        .map(|p| result_item(tree.trash(Path::new(p), &guard, &mut log)))
+        .collect())
+}
+
+fn disk_item(e: Entry, tree: &Tree, guard: &Guard) -> DiskItem {
+    DiskItem {
+        locked: tree.check(&e.path, guard).err(),
+        path: s(&e.path),
+        kind: match e.kind {
+            EntryKind::Folder => DiskKind::Folder,
+            EntryKind::Package => DiskKind::Package,
+            EntryKind::File => DiskKind::File,
+        },
+        bytes: e.bytes as i64,
+        files: e.files as i64,
+        modified: e.modified,
+        measured: e.measured,
+        partial: e.partial,
     }
 }
 
@@ -650,11 +783,7 @@ pub fn history(limit: u32) -> Vec<HistoryEntry> {
 /// Always true on other platforms.
 #[frb(sync)]
 pub fn has_full_disk_access() -> bool {
-    if !cfg!(target_os = "macos") {
-        return true;
-    }
-    let Some(home) = dirs::home_dir() else { return false };
-    std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok()
+    nkc_core::paths::has_full_disk_access()
 }
 
 /// Open the OS settings page where Full Disk Access is granted (macOS).
