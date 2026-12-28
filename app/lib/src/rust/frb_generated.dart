@@ -628,8 +628,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CandidateItem dco_decode_candidate_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return CandidateItem(
       path: dco_decode_String(arr[0]),
       kind: dco_decode_item_kind(arr[1]),
@@ -647,6 +647,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       command: dco_decode_opt_String(arr[13]),
       blocked: dco_decode_opt_String(arr[14]),
       tool: dco_decode_opt_String(arr[15]),
+      modified: dco_decode_opt_box_autoadd_i_64(arr[16]),
     );
   }
 
@@ -796,8 +797,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ScanOptions dco_decode_scan_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ScanOptions(
       roots: dco_decode_list_String(arr[0]),
       excludes: dco_decode_list_String(arr[1]),
@@ -805,7 +806,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       minAgeDays: dco_decode_u_32(arr[3]),
       includeProjects: dco_decode_bool(arr[4]),
       includeCaches: dco_decode_bool(arr[5]),
-      checkGit: dco_decode_bool(arr[6]),
+      includeInstallers: dco_decode_bool(arr[6]),
+      checkGit: dco_decode_bool(arr[7]),
     );
   }
 
@@ -813,17 +815,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ScanSummary dco_decode_scan_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return ScanSummary(
       projects: dco_decode_i_64(arr[0]),
       candidates: dco_decode_i_64(arr[1]),
       dirsScanned: dco_decode_i_64(arr[2]),
       unreadableDirs: dco_decode_i_64(arr[3]),
-      durationMs: dco_decode_i_64(arr[4]),
-      cancelled: dco_decode_bool(arr[5]),
-      recoverableSafe: dco_decode_i_64(arr[6]),
-      recoverableCaution: dco_decode_i_64(arr[7]),
+      unreadableDownloads: dco_decode_list_String(arr[4]),
+      durationMs: dco_decode_i_64(arr[5]),
+      cancelled: dco_decode_bool(arr[6]),
+      recoverableSafe: dco_decode_i_64(arr[7]),
+      recoverableCaution: dco_decode_i_64(arr[8]),
     );
   }
 
@@ -1009,6 +1012,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_command = sse_decode_opt_String(deserializer);
     var var_blocked = sse_decode_opt_String(deserializer);
     var var_tool = sse_decode_opt_String(deserializer);
+    var var_modified = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CandidateItem(
       path: var_path,
       kind: var_kind,
@@ -1026,6 +1030,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       command: var_command,
       blocked: var_blocked,
       tool: var_tool,
+      modified: var_modified,
     );
   }
 
@@ -1229,6 +1234,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_minAgeDays = sse_decode_u_32(deserializer);
     var var_includeProjects = sse_decode_bool(deserializer);
     var var_includeCaches = sse_decode_bool(deserializer);
+    var var_includeInstallers = sse_decode_bool(deserializer);
     var var_checkGit = sse_decode_bool(deserializer);
     return ScanOptions(
       roots: var_roots,
@@ -1237,6 +1243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       minAgeDays: var_minAgeDays,
       includeProjects: var_includeProjects,
       includeCaches: var_includeCaches,
+      includeInstallers: var_includeInstallers,
       checkGit: var_checkGit,
     );
   }
@@ -1248,6 +1255,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_candidates = sse_decode_i_64(deserializer);
     var var_dirsScanned = sse_decode_i_64(deserializer);
     var var_unreadableDirs = sse_decode_i_64(deserializer);
+    var var_unreadableDownloads = sse_decode_list_String(deserializer);
     var var_durationMs = sse_decode_i_64(deserializer);
     var var_cancelled = sse_decode_bool(deserializer);
     var var_recoverableSafe = sse_decode_i_64(deserializer);
@@ -1257,6 +1265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       candidates: var_candidates,
       dirsScanned: var_dirsScanned,
       unreadableDirs: var_unreadableDirs,
+      unreadableDownloads: var_unreadableDownloads,
       durationMs: var_durationMs,
       cancelled: var_cancelled,
       recoverableSafe: var_recoverableSafe,
@@ -1484,6 +1493,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.command, serializer);
     sse_encode_opt_String(self.blocked, serializer);
     sse_encode_opt_String(self.tool, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.modified, serializer);
   }
 
   @protected
@@ -1654,6 +1664,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.minAgeDays, serializer);
     sse_encode_bool(self.includeProjects, serializer);
     sse_encode_bool(self.includeCaches, serializer);
+    sse_encode_bool(self.includeInstallers, serializer);
     sse_encode_bool(self.checkGit, serializer);
   }
 
@@ -1664,6 +1675,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.candidates, serializer);
     sse_encode_i_64(self.dirsScanned, serializer);
     sse_encode_i_64(self.unreadableDirs, serializer);
+    sse_encode_list_String(self.unreadableDownloads, serializer);
     sse_encode_i_64(self.durationMs, serializer);
     sse_encode_bool(self.cancelled, serializer);
     sse_encode_i_64(self.recoverableSafe, serializer);

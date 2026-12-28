@@ -20,6 +20,8 @@ you approve.
 - **AI tools:** how much disk Claude Code, Claude, ChatGPT, Codex, Gemini,
   Cursor, Antigravity, Ollama and others use, and which of their caches you can
   clean.
+- **Installers:** `.dmg`, `.pkg`, `.msi`, `.deb` and other setup files left in
+  Downloads and on the Desktop.
 
 ## Download
 
@@ -60,7 +62,7 @@ never removes anything.
 
 ### 2. Check what it found
 
-Open **Projects**, **Caches** and **AI tools** in the menu. Click a project to
+Open **Projects**, **Caches**, **AI tools** and **Installers** in the menu. Click a project to
 see its folders, and tick or untick what you want to clean. Each item has a
 label:
 
@@ -68,7 +70,7 @@ label:
 |---|---|---|
 | **Safe** | Your tools rebuild it by themselves | Yes |
 | **Caution** | It comes back, but needs a download or a reinstall | No |
-| **Review** | It may not come back, such as Xcode archives or chat history | No |
+| **Review** | It may not come back, such as Xcode archives, chat history or a file you downloaded | No |
 | **Kept** | NKCleaner won't clean it: git tracks files in it, you edited the project in the last 7 days, or you protected the folder | Can't be selected |
 
 ![The Projects page with one project open and one project kept](docs/images/projects.png)
@@ -94,7 +96,7 @@ restore items, and common questions.
 - **You decide.** Nothing is removed until you review the list and confirm.
 - **Trash first.** Items go to the Trash or Recycle Bin, unless you choose
   **Delete permanently**.
-- **Your code stays.** Only folders that a rule names, such as `build` or
+- **Your code stays.** In projects, only folders that a rule names, such as `build` or
   `node_modules`, can be cleaned, and only inside a real project. A folder that
   has git-tracked files in it is kept.
 - **Checked twice.** Every item is checked again right before it is removed.

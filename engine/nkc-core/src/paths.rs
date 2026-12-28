@@ -24,6 +24,8 @@ pub struct BaseDirs {
     /// Per-user app config folder, where Electron apps keep their data
     /// (Windows: `%APPDATA%`, macOS: `~/Library/Application Support`).
     pub config: PathBuf,
+    pub downloads: PathBuf,
+    pub desktop: PathBuf,
 }
 
 impl BaseDirs {
@@ -32,11 +34,15 @@ impl BaseDirs {
         let cache = dirs::cache_dir().unwrap_or_else(|| home.join(".cache"));
         let local = dirs::data_local_dir().unwrap_or_else(|| home.join(".local/share"));
         let config = dirs::config_dir().unwrap_or_else(|| home.join(".config"));
+        let downloads = dirs::download_dir().unwrap_or_else(|| home.join("Downloads"));
+        let desktop = dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop"));
         Some(Self {
             home,
             cache,
             local,
             config,
+            downloads,
+            desktop,
         })
     }
 
@@ -47,6 +53,8 @@ impl BaseDirs {
             cache: home.join("Library/Caches"),
             local: home.join("Library/Application Support"),
             config: home.join("Library/Application Support"),
+            downloads: home.join("Downloads"),
+            desktop: home.join("Desktop"),
         }
     }
 
@@ -58,6 +66,8 @@ impl BaseDirs {
             cache: local.clone(),
             local,
             config: home.join("AppData").join("Roaming"),
+            downloads: home.join("Downloads"),
+            desktop: home.join("Desktop"),
         }
     }
 
@@ -68,6 +78,8 @@ impl BaseDirs {
             cache: home.join(".cache"),
             local: home.join(".local/share"),
             config: home.join(".config"),
+            downloads: home.join("Downloads"),
+            desktop: home.join("Desktop"),
         }
     }
 

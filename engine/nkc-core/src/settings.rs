@@ -18,6 +18,7 @@ pub struct Settings {
     pub min_age_days: Option<u64>,
     pub include_projects: Option<bool>,
     pub include_caches: Option<bool>,
+    pub include_installers: Option<bool>,
     pub check_git: Option<bool>,
 }
 

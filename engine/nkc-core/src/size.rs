@@ -88,6 +88,18 @@ fn walk(dir: &Path, dev: Option<u64>, acc: &Acc, cancel: &AtomicBool) {
     subdirs.par_iter().for_each(|d| walk(d, dev, acc, cancel));
 }
 
+/// Measure one file. A file with other hard links frees nothing.
+pub(crate) fn measure_file(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> SizeInfo {
+    let u = file_usage(entry, md);
+    let shared = u.link.is_some_and(|(_, links)| links > 1);
+    SizeInfo {
+        physical: u.physical,
+        apparent: md.len(),
+        reclaimable: if shared { 0 } else { u.physical },
+        files: 1,
+    }
+}
+
 /// Space a file takes on disk, and its identity and link count if known.
 struct FileUsage {
     physical: u64,

@@ -3,13 +3,15 @@
 //! Every candidate is re-validated right before removal: its rule must still
 //! exist and still produce exactly this path (marker present for artifacts,
 //! path among the rule's folders for caches), and it must pass the [`Guard`].
+//! An installer must still be the file the scan saw.
 //! Candidates are never trusted just because the scan reported them; the UI
 //! may hand back stale or edited data.
 
 use crate::activity::{is_recent, last_activity};
 use crate::guard::Guard;
+use crate::installers;
 use crate::model::{BlockReason, Candidate, CandidateKind};
-use crate::paths::{background_command, is_real_dir, now_unix, BaseDirs};
+use crate::paths::{background_command, now_unix, BaseDirs};
 use crate::rules::RuleSet;
 use crate::running::RunningApps;
 use serde::{Deserialize, Serialize};
@@ -156,6 +158,18 @@ impl Cleaner<'_> {
             return Err(format!("blocked: {}", b.describe()));
         }
         let root: Option<PathBuf> = match c.kind {
+            CandidateKind::Installer => {
+                installers::check_unchanged(self.base, &c.path, c.size.apparent, c.modified)?;
+                self.guard.check_file(&c.path).map_err(|e| e.to_string())?;
+                if installers::can_be_mounted(&c.path) {
+                    let mounted = installers::mounted_images()
+                        .ok_or("cannot tell if this disk image is open")?;
+                    if installers::is_mounted(&c.path, &mounted) {
+                        return Err(BlockReason::Mounted.describe().into());
+                    }
+                }
+                return Ok(());
+            }
             CandidateKind::ProjectArtifact => {
                 let (rule, artifact) = self
                     .rules
@@ -238,11 +252,18 @@ impl Cleaner<'_> {
                 Ok(()) => Outcome::Trashed,
                 Err(e) => Outcome::Failed(e),
             },
-            CleanMode::Delete => match std::fs::remove_dir_all(&c.path) {
+            CleanMode::Delete => match delete(c) {
                 Ok(()) => Outcome::Deleted,
                 Err(e) => Outcome::Failed(delete_error(&e)),
             },
         }
+    }
+}
+
+fn delete(c: &Candidate) -> std::io::Result<()> {
+    match c.kind {
+        CandidateKind::Installer => std::fs::remove_file(&c.path),
+        _ => std::fs::remove_dir_all(&c.path),
     }
 }
 
@@ -276,7 +297,7 @@ fn move_to_trash(p: &Path) -> Result<(), String> {
     }
     #[cfg(not(target_os = "macos"))]
     trash::delete(p).map_err(trash_error)?;
-    if is_real_dir(p) {
+    if std::fs::symlink_metadata(p).is_ok() {
         return Err("still present after moving to Trash".into());
     }
     Ok(())

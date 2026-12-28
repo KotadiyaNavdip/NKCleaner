@@ -53,9 +53,12 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
 3. **Size.** It measures space used on disk. A hard-linked file is counted
    once, and counts as reclaimable only when no link to it remains outside the
    folder. pnpm stores rely on this.
-4. **Review.** Safe items are selected for you. Caution and review items are
+4. **Installers.** It lists installer files in Downloads and on the Desktop
+   (`installers.rs`). These are not rules: they are single files, always marked
+   for review, and removed only if the file is still the one the scan saw.
+5. **Review.** Safe items are selected for you. Caution and review items are
    not.
-5. **Clean.** For every item it checks again that the rule still matches, the
+6. **Clean.** For every item it checks again that the rule still matches, the
    marker is still there, git tracks nothing inside, the project was not edited
    since, no app the rule names is running, and the guard allows it.
    Then it moves the item to the Trash or Recycle Bin (the default) or deletes
@@ -79,6 +82,7 @@ cargo run --release -p nkc-cli -- scan                      # whole home folder
 cargo run --release -p nkc-cli -- scan ~/Documents --no-caches
 cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
 cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
+cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # installer files
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
 ```

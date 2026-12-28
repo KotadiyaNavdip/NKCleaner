@@ -462,6 +462,10 @@ class CandidateTile extends StatelessWidget {
       if (item.command != null)
         'Runs `${item.command}` (size is an upper bound)',
       if (item.regen != null) 'Comes back with: ${item.regen}',
+      if (item.kind == ItemKind.installer && !blocked) ...[
+        shortPath(parentPath(item.path), state.home),
+        'Changed ${formatAge(item.modified)}',
+      ],
     ];
     return ListTile(
       dense: dense,

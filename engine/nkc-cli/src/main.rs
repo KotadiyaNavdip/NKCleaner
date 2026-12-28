@@ -43,6 +43,7 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = RiskArg::Safe)]
         max_risk: RiskArg,
         /// Only these ecosystems / cache groups (e.g. flutter,node,xcode).
+        /// Installer files need `--only installer --max-risk review`.
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
         /// Actually remove (otherwise a dry run).
@@ -71,6 +72,9 @@ struct ScanArgs {
     /// Skip global developer caches.
     #[arg(long)]
     no_caches: bool,
+    /// Skip installer files in Downloads and on the Desktop.
+    #[arg(long)]
+    no_installers: bool,
     /// Skip project artifacts.
     #[arg(long)]
     no_projects: bool,
@@ -130,7 +134,11 @@ fn main() -> Result<()> {
                 .candidates
                 .into_iter()
                 .filter(|c| c.is_cleanable() && c.risk <= max)
-                .filter(|c| only.is_empty() || only.iter().any(|o| o == &c.ecosystem))
+                // Installers are the user's own files: only when asked for.
+                .filter(|c| match only.is_empty() {
+                    true => c.kind != CandidateKind::Installer,
+                    false => only.iter().any(|o| o == &c.ecosystem),
+                })
                 .collect();
             if selected.is_empty() {
                 println!("Nothing to clean.");
@@ -289,6 +297,7 @@ impl Ctx {
         cfg.min_age_days = a.min_age_days;
         cfg.include_caches = !a.no_caches;
         cfg.include_projects = !a.no_projects;
+        cfg.include_installers = !a.no_installers;
         let report = scan(
             &self.rules,
             &cfg,
@@ -357,6 +366,13 @@ fn print_report(r: &ScanReport, base: &BaseDirs, min_bytes: u64) {
         c.kind == CandidateKind::GlobalCache && c.tool.is_none()
     });
     section("AI TOOL CACHES", &|c| c.tool.is_some());
+    section("INSTALLERS", &|c| c.kind == CandidateKind::Installer);
+    for p in &r.unreadable_downloads {
+        println!(
+            "Could not open {} to look for installers.\n",
+            short(p, home)
+        );
+    }
     if !r.tools.is_empty() {
         println!("AI TOOLS");
         println!("{:>9}  {:>9}  {:<20}  FOLDERS", "ON DISK", "SAFE", "TOOL");

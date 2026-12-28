@@ -175,6 +175,14 @@ const _caches = <(String, String, String, RiskLevel, int, String)>[
   ),
 ];
 
+/// Name, folder, days since it was downloaded, size in MB.
+const _installers = <(String, String, int, int)>[
+  ('ubuntu-24.04-desktop-arm64.iso', 'Downloads', 214, 2870),
+  ('PhotoEditor-5.2.dmg', 'Downloads', 96, 1240),
+  ('CodeEditor-arm64.dmg', 'Downloads', 41, 236),
+  ('DatabaseTools-3.1.pkg', 'Desktop', 130, 188),
+];
+
 /// Tool id, name, folder, size in MB, files, and its caches.
 const _tools =
     <
@@ -255,6 +263,7 @@ class _SampleEngine implements RustLibApi {
     minAgeDays: 7,
     includeProjects: true,
     includeCaches: true,
+    includeInstallers: true,
     checkGit: true,
   );
 
@@ -343,6 +352,23 @@ class _SampleEngine implements RustLibApi {
         _cache(id, label, path, risk, megabytes, regen),
       );
     }
+    for (final (name, folder, days, megabytes) in _installers) {
+      yield ScanUpdate.candidate(
+        CandidateItem(
+          path: '$_home/$folder/$name',
+          kind: ItemKind.installer,
+          ruleId: 'installer',
+          ecosystem: 'installer',
+          label: name,
+          risk: _review,
+          physicalBytes: megabytes * _mb,
+          reclaimableBytes: megabytes * _mb,
+          files: 1,
+          projectDirty: false,
+          modified: _daysAgo(days),
+        ),
+      );
+    }
     for (final (id, name, folder, megabytes, files, caches) in _tools) {
       yield ScanUpdate.tool(
         ToolUsageItem(
@@ -365,6 +391,7 @@ class _SampleEngine implements RustLibApi {
         candidates: 22,
         dirsScanned: 48210,
         unreadableDirs: 0,
+        unreadableDownloads: [],
         durationMs: 6400,
         cancelled: false,
         recoverableSafe: 0,
@@ -455,6 +482,8 @@ void main() {
     await save('caches');
     state.go(AppPage.aiTools);
     await save('ai-tools');
+    state.go(AppPage.installers);
+    await save('installers');
 
     state.go(AppPage.review);
     await save('review');

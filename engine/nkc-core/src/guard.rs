@@ -17,6 +17,8 @@ pub enum GuardError {
     Symlink,
     #[error("path is not a directory")]
     NotDirectory,
+    #[error("path is not a file")]
+    NotFile,
     #[error("path is a mount point or volume root")]
     MountPoint,
     #[error("another file system is mounted inside it, at {0}")]
@@ -262,13 +264,24 @@ impl Guard {
         if !path.is_absolute() {
             return Err(GuardError::NotAbsolute);
         }
-        let meta = std::fs::symlink_metadata(path).map_err(|_| GuardError::NotFound)?;
-        if meta.file_type().is_symlink() {
-            return Err(GuardError::Symlink);
-        }
-        if !meta.is_dir() {
+        if !real_metadata(path)?.is_dir() {
             return Err(GuardError::NotDirectory);
         }
+        self.check_location(path, root)
+    }
+
+    /// Like [`Guard::check`], for a single file.
+    pub fn check_file(&self, path: &Path) -> Result<PathBuf, GuardError> {
+        if !path.is_absolute() {
+            return Err(GuardError::NotAbsolute);
+        }
+        if !real_metadata(path)?.is_file() {
+            return Err(GuardError::NotFile);
+        }
+        self.check_location(path, None)
+    }
+
+    fn check_location(&self, path: &Path, root: Option<&Path>) -> Result<PathBuf, GuardError> {
         // Resolve symlinked parents so every comparison below is against the
         // real location.
         let canon = canonical(path).map_err(|_| GuardError::NotFound)?;
@@ -327,6 +340,14 @@ impl Guard {
         }
         Ok(canon)
     }
+}
+
+fn real_metadata(path: &Path) -> Result<std::fs::Metadata, GuardError> {
+    let meta = std::fs::symlink_metadata(path).map_err(|_| GuardError::NotFound)?;
+    if meta.file_type().is_symlink() {
+        return Err(GuardError::Symlink);
+    }
+    Ok(meta)
 }
 
 /// Folders that belong to the operating system or to installed programs.
@@ -601,6 +622,24 @@ mod tests {
         }
         for p in ["code/app/dist", "code/other/build"] {
             assert!(g.check(&home.join(p), None).is_ok(), "{p}");
+        }
+    }
+
+    #[test]
+    fn checks_single_files_like_folders() {
+        let (_t, g, home) = setup();
+        for p in ["Downloads", "Library/Mail", "keep"] {
+            fs::create_dir_all(home.join(p)).unwrap();
+            fs::write(home.join(p).join("a.dmg"), "x").unwrap();
+        }
+        let g = g.with_protected(&[home.join("keep")]);
+        assert!(g.check_file(&home.join("Downloads/a.dmg")).is_ok());
+        assert_eq!(
+            g.check_file(&home.join("Downloads")),
+            Err(GuardError::NotFile)
+        );
+        for p in ["Library/Mail/a.dmg", "keep/a.dmg", "Downloads/none.dmg"] {
+            assert!(g.check_file(&home.join(p)).is_err(), "{p}");
         }
     }
 

@@ -30,6 +30,8 @@ pub enum CandidateKind {
     ProjectArtifact,
     /// A per-user developer cache (e.g. Xcode DerivedData).
     GlobalCache,
+    /// An installer file in Downloads or on the Desktop.
+    Installer,
 }
 
 /// Why a candidate is reported but cannot be cleaned.
@@ -45,6 +47,8 @@ pub enum BlockReason {
     GitUnavailable,
     /// The user protected this folder, one above it or one inside it.
     ProtectedByUser,
+    /// The disk image is open.
+    Mounted,
 }
 
 impl BlockReason {
@@ -54,6 +58,7 @@ impl BlockReason {
             BlockReason::TrackedByGit => "contains files tracked by git",
             BlockReason::GitUnavailable => "git could not be queried for this repository",
             BlockReason::ProtectedByUser => "you protected this folder in Settings",
+            BlockReason::Mounted => "this disk image is open; eject it first",
         }
     }
 }
@@ -98,6 +103,9 @@ pub struct Candidate {
     /// The AI tool this cache belongs to (a `[[tool]]` id), if any.
     #[serde(default)]
     pub tool: Option<String>,
+    /// When the file was last changed (unix seconds), for installers.
+    #[serde(default)]
+    pub modified: Option<i64>,
 }
 
 impl Candidate {

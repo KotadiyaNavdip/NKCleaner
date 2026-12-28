@@ -5,10 +5,11 @@
 //! targets directly under it become candidates, and the walk never descends
 //! into a claimed target. Phase 2 applies the git and activity checks and
 //! sizes each candidate. Phase 3 resolves global cache rules and measures
-//! how much disk each AI tool uses.
+//! how much disk each AI tool uses. Phase 4 lists installer files.
 
 use crate::activity::{is_recent, last_activity};
 use crate::guard::{cloud_folders, system_locations, ProtectedFolders};
+use crate::installers;
 use crate::model::*;
 use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, BaseDirs};
 use crate::rules::{ProjectRule, RuleSet};
@@ -33,6 +34,7 @@ pub struct ScanConfig {
     pub protected: Vec<PathBuf>,
     pub include_projects: bool,
     pub include_caches: bool,
+    pub include_installers: bool,
     /// Artifacts of projects modified within this many days are blocked.
     pub min_age_days: u64,
     /// Block targets that contain git-tracked files.
@@ -69,6 +71,7 @@ impl ScanConfig {
             protected: Vec::new(),
             include_projects: true,
             include_caches: true,
+            include_installers: true,
             min_age_days: 7,
             check_git: true,
             max_depth: 14,
@@ -96,6 +99,9 @@ pub struct ScanReport {
     pub tools: Vec<ToolUsage>,
     pub dirs_scanned: u64,
     pub unreadable_dirs: u64,
+    /// Folders that could not be searched for installers.
+    #[serde(default)]
+    pub unreadable_downloads: Vec<PathBuf>,
     pub duration_ms: u64,
     pub cancelled: bool,
 }
@@ -235,6 +241,7 @@ pub fn scan(
                         command: None,
                         block,
                         tool: None,
+                        modified: None,
                     };
                     (w.emit)(ScanEvent::Candidate(c.clone()));
                     c
@@ -274,6 +281,7 @@ pub fn scan(
                     command: rule.command.clone(),
                     block,
                     tool: rule.tool.clone(),
+                    modified: None,
                 };
                 (w.emit)(ScanEvent::Candidate(c.clone()));
                 c
@@ -315,10 +323,58 @@ pub fn scan(
         tools.sort_by(|a, b| b.size.physical.cmp(&a.size.physical).then(a.id.cmp(&b.id)));
     }
 
+    // Phase 4: installer files.
+    let mut unreadable_downloads = Vec::new();
+    if cfg.include_installers && !cancel.load(Relaxed) {
+        let installers::Found {
+            installers: found,
+            unreadable,
+        } = installers::find(rules, base);
+        unreadable_downloads = unreadable;
+        let mounted = if found.iter().any(|i| installers::can_be_mounted(&i.path)) {
+            installers::mounted_images().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        for i in found {
+            let block = if protected.conflict(&i.path).is_some() {
+                Some(BlockReason::ProtectedByUser)
+            } else if installers::is_mounted(&i.path, &mounted) {
+                Some(BlockReason::Mounted)
+            } else {
+                None
+            };
+            let c = Candidate {
+                label: i
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                path: i.path,
+                kind: CandidateKind::Installer,
+                rule_id: installers::RULE_ID.into(),
+                ecosystem: installers::RULE_ID.into(),
+                risk: Risk::Review,
+                size: i.size,
+                project_root: None,
+                project_modified: None,
+                project_dirty: false,
+                regen: None,
+                command: None,
+                block,
+                tool: None,
+                modified: i.modified,
+            };
+            (w.emit)(ScanEvent::Candidate(c.clone()));
+            cache_cands.push(c);
+        }
+    }
+
     let mut report = ScanReport {
         tools,
         dirs_scanned: w.dirs.load(Relaxed),
         unreadable_dirs: w.unreadable.load(Relaxed),
+        unreadable_downloads,
         cancelled: cancel.load(Relaxed),
         ..Default::default()
     };

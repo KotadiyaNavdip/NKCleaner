@@ -4,6 +4,7 @@ import 'features/ai_tools.dart';
 import 'features/caches.dart';
 import 'features/dashboard.dart';
 import 'features/history.dart';
+import 'features/installers.dart';
 import 'features/projects.dart';
 import 'features/review.dart';
 import 'features/settings.dart';
@@ -87,6 +88,7 @@ class Shell extends StatelessWidget {
                         AppPage.projects => const ProjectsPage(),
                         AppPage.caches => const CachesPage(),
                         AppPage.aiTools => const AiToolsPage(),
+                        AppPage.installers => const InstallersPage(),
                         AppPage.review => const ReviewPage(),
                         AppPage.history => const HistoryPage(),
                         AppPage.settings => const SettingsPage(),
@@ -125,6 +127,7 @@ class _Sidebar extends StatelessWidget {
     ),
     (AppPage.caches, Icons.layers_outlined, Icons.layers, 'Caches'),
     (AppPage.aiTools, Icons.smart_toy_outlined, Icons.smart_toy, 'AI tools'),
+    (AppPage.installers, Icons.archive_outlined, Icons.archive, 'Installers'),
     (AppPage.review, Icons.fact_check_outlined, Icons.fact_check, 'Review'),
     (AppPage.history, Icons.history, Icons.history, 'History'),
     (AppPage.settings, Icons.tune_outlined, Icons.tune, 'Settings'),
@@ -196,18 +199,24 @@ class _Sidebar extends StatelessWidget {
             padding: EdgeInsets.only(left: 12, bottom: 8),
             child: Text('MENU', style: Onyx.eyebrow),
           ),
-          for (final p in _pages)
-            _NavItem(
-              icon: p.$2,
-              selectedIcon: p.$3,
-              label: p.$4,
-              selected: state.page == p.$1,
-              badge: p.$1 == AppPage.review && state.selected.isNotEmpty
-                  ? state.selected.length
-                  : null,
-              onTap: () => state.go(p.$1),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final p in _pages)
+                  _NavItem(
+                    icon: p.$2,
+                    selectedIcon: p.$3,
+                    label: p.$4,
+                    selected: state.page == p.$1,
+                    badge: p.$1 == AppPage.review && state.selected.isNotEmpty
+                        ? state.selected.length
+                        : null,
+                    onTap: () => state.go(p.$1),
+                  ),
+              ],
             ),
-          const Spacer(),
+          ),
+          const SizedBox(height: 12),
           if (isMacOS) const _AccessCard(),
         ],
       ),
