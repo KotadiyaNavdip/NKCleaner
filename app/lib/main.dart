@@ -54,7 +54,18 @@ class Shell extends StatelessWidget {
           Expanded(
             child: Column(
               children: [
-                if (state.error != null) const _ErrorBanner(),
+                if (state.configProblem case final problem?)
+                  _ErrorBanner(
+                    message: 'Cleaning is off until this is fixed: $problem',
+                    action: 'Try again',
+                    onAction: state.recheckConfig,
+                  ),
+                if (state.error case final error?)
+                  _ErrorBanner(
+                    message: error,
+                    action: 'Dismiss',
+                    onAction: state.dismissError,
+                  ),
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
@@ -352,11 +363,17 @@ class _AccessCard extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner();
+  const _ErrorBanner({
+    required this.message,
+    required this.action,
+    required this.onAction,
+  });
+  final String message;
+  final String action;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
       child: OnyxCard(
@@ -368,18 +385,9 @@ class _ErrorBanner extends StatelessWidget {
             const Icon(Icons.error_outline, color: Onyx.coral),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: Onyx.text),
-              ),
+              child: Text(message, style: const TextStyle(color: Onyx.text)),
             ),
-            TextButton(
-              onPressed: () {
-                state.error = null;
-                state.go(state.page);
-              },
-              child: const Text('Dismiss'),
-            ),
+            TextButton(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),

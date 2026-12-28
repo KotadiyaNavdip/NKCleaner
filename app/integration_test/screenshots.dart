@@ -251,11 +251,27 @@ class _SampleEngine implements RustLibApi {
   ScanOptions crateApiEngineDefaultScanOptions() => const ScanOptions(
     roots: [_home],
     excludes: ['$_home/Library', '$_home/.Trash', '$_home/Applications'],
+    protectedFolders: ['$_home/Work/client-app'],
     minAgeDays: 7,
     includeProjects: true,
     includeCaches: true,
     checkGit: true,
   );
+
+  @override
+  ScanOptions crateApiEngineLoadSettings({String? file}) =>
+      crateApiEngineDefaultScanOptions();
+
+  @override
+  void crateApiEngineSaveSettings({required ScanOptions options}) {}
+
+  @override
+  String? crateApiEngineConfigProblem() => null;
+
+  @override
+  Future<List<String>> crateApiEngineAppsToQuit({
+    required List<String> paths,
+  }) async => const [];
 
   @override
   Future<List<Volume>> crateApiEngineVolumes() async => const [

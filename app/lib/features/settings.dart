@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/app_state.dart';
@@ -18,7 +19,7 @@ class SettingsPage extends StatelessWidget {
       children: [
         const PageHeader(
           title: 'Settings',
-          subtitle: 'Applied on the next scan',
+          subtitle: 'Saved for next time. Scan again to apply changes.',
         ),
         _Section(
           title: 'Scan folders',
@@ -31,9 +32,21 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         _Section(
-          title: 'Excluded folders',
+          title: 'Protected folders',
+          icon: Icons.lock_outline,
+          description:
+              'Nothing in these folders is ever cleaned, caches included',
+          child: _PathList(
+            paths: o.protectedFolders,
+            hint: 'Add a folder to protect',
+            onChanged: (l) =>
+                state.updateOptions((o) => o.copyWith(protectedFolders: l)),
+          ),
+        ),
+        _Section(
+          title: 'Not searched for projects',
           icon: Icons.block_outlined,
-          description: 'Never scanned or cleaned',
+          description: 'Caches in these folders can still be listed',
           child: _PathList(
             paths: o.excludes,
             hint: 'Add a folder to skip',
@@ -191,13 +204,25 @@ class _PathList extends StatefulWidget {
 class _PathListState extends State<_PathList> {
   final _controller = TextEditingController();
 
-  void _add(String home) {
+  void _addTyped(String home) {
     var p = _controller.text.trim();
     if (p.isEmpty) return;
     if (p.startsWith('~')) p = home + p.substring(1);
     if (isWindows) p = p.replaceAll('/', '\\');
-    if (!widget.paths.contains(p)) widget.onChanged([...widget.paths, p]);
+    _add(p);
     _controller.clear();
+  }
+
+  void _add(String p) {
+    if (!widget.paths.contains(p)) widget.onChanged([...widget.paths, p]);
+  }
+
+  Future<void> _choose(String home) async {
+    final p = await getDirectoryPath(
+      initialDirectory: home,
+      confirmButtonText: 'Choose',
+    );
+    if (p != null && mounted) _add(p);
   }
 
   @override
@@ -233,12 +258,18 @@ class _PathListState extends State<_PathList> {
                     hintText: widget.hint,
                     isDense: true,
                   ),
-                  onSubmitted: (_) => _add(home),
+                  onSubmitted: (_) => _addTyped(home),
                 ),
               ),
               IconButton(
+                tooltip: 'Add',
                 icon: const Icon(Icons.add),
-                onPressed: () => _add(home),
+                onPressed: () => _addTyped(home),
+              ),
+              IconButton(
+                tooltip: 'Choose a folder',
+                icon: const Icon(Icons.folder_open_outlined),
+                onPressed: () => _choose(home),
               ),
             ],
           ),

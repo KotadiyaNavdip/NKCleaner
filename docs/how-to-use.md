@@ -35,8 +35,9 @@ made or downloaded again.
 | **Kept** | NKCleaner won't clean it. The line under it says why | Can't be selected |
 
 A project folder is **kept** when git tracks files inside it, when git could not
-be asked, or when you edited the project in the last 7 days. You can change the
-number of days in Settings.
+be asked, or when you edited any of its source files in the last 7 days. You can
+change the number of days in Settings. Anything in a folder you protected in
+Settings is kept too, and so is a folder that has a protected folder in it.
 
 ## The pages
 
@@ -97,6 +98,9 @@ NKCleaner always asks before it cleans. Some items are cleaned with a tool's own
 command instead of the Trash, for example old iOS simulators. The question then
 shows the command. These can't be restored.
 
+If an app must be closed first, the question names it. While that app is still
+running, its items are skipped.
+
 ### History
 
 ![The History page](images/history.png)
@@ -108,12 +112,16 @@ that failed or was skipped.
 
 ![The Settings page](images/settings.png)
 
-Changes apply to the next scan. They go back to the defaults when you close the
-app.
+Changes are saved and apply to the next scan. Protected folders count at once.
+**Delete permanently** on the Review page is not saved: each time you open the
+app, it is back on **Move to Trash**.
 
 - **Scan folders:** where to look for projects. Your home folder is the default.
-  To add another place, such as an external drive, type its path and click **+**.
-- **Excluded folders:** places where NKCleaner doesn't look for projects. Caches
+  To add another place, such as an external drive, click the folder button and
+  choose it, or type its path and click **+**.
+- **Protected folders:** nothing in these folders is ever cleaned, caches
+  included.
+- **Not searched for projects:** places where NKCleaner doesn't look for projects. Caches
   inside them, such as those in `~/Library`, are still listed under **Caches**.
 - **Safety:** how many days a project is kept after an edit, and the git check.
   Leave the git check on.
@@ -153,6 +161,10 @@ than the size button you chose, or it is outside your scan folders.
 
 **Why is a project kept?** You edited it in the last 7 days, or git tracks files
 in the folder. The line under its name says which.
+
+**Why does it say that cleaning is off?** NKCleaner could not read your settings
+or one of your own rule files, and those can list things to keep. The message
+names the file. Fix or remove it, then click **Try again**.
 
 **Something failed or was skipped. What now?** The Review page shows the reason.
 Often an app is still using the files: close it, scan again and clean again.

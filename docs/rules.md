@@ -48,7 +48,16 @@ paths = ["~/Library/Developer/Xcode/DerivedData"]
 risk = "safe"
 regen = "Rebuilt by Xcode on next build"
 # command = ["xcrun", "simctl", "delete", "unavailable"]   # run this instead of trashing
+# quit_first = ["Cursor"]                                  # skip while this app runs
 ```
+
+`quit_first` lists apps that must be closed. Use the name of the app, or
+`{ app = "VS Code", process = "Code" }` when its program has another name. The
+process is the program's file name without `.exe`. On macOS it can also be the
+name of the `.app`, without `.app`.
+
+If one of your rule files has an error, NKCleaner names it and cleans nothing
+until you fix it.
 
 Each path must start with one of these:
 
@@ -118,6 +127,7 @@ Even when a rule matches, the guard in `engine/nkc-core/src/guard.rs` refuses
 to remove these:
 
 - symlinks and mount points
+- folders you protected in Settings, and folders that contain one
 - the home folder and standard folders such as `~/Documents` and `~/Library`
 - AI tool folders themselves, such as `~/.claude` and `~/.gemini` (folders
   inside them can be cleaned)
@@ -130,8 +140,10 @@ to remove these:
   Toolbox
 - anything inside `.git`, `.ssh` or a Photos library
 
-Right before it removes anything, the cleaner checks three things again:
+Right before it removes anything, the cleaner checks these things again:
 
 - the rule still produces exactly this path
 - the project's marker file is still there
 - git does not track any file inside the folder (letter case is ignored)
+- the project was not edited since the scan
+- none of the rule's `quit_first` apps is running

@@ -35,12 +35,23 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => RustLib.init());
 
+  // The user's own settings are neither used nor changed.
+  late Directory config;
+  late String settingsFile;
+  setUp(() {
+    config = Directory.systemTemp.createTempSync('nkc_settings_');
+    settingsFile = '${config.path}${Platform.pathSeparator}settings.json';
+  });
+  tearDown(() => config.deleteSync(recursive: true));
+
   testWidgets('dashboard loads and the bridge answers', (tester) async {
     expect(homeDir(), isNotEmpty);
     expect(defaultScanOptions().roots, isNotEmpty);
     expect(await volumes(), isNotEmpty);
 
-    await tester.pumpWidget(NKCleanerApp(state: AppState()));
+    await tester.pumpWidget(
+      NKCleanerApp(state: AppState(settingsFile: settingsFile)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Dashboard'), findsWidgets);
     expect(find.text('Scan'), findsOneWidget);
@@ -64,7 +75,7 @@ void main() {
       if (e is File) e.setLastModifiedSync(old);
     }
 
-    final state = AppState();
+    final state = AppState(settingsFile: settingsFile);
     state.updateOptions(
       (o) => o.copyWith(roots: [root], excludes: [], includeCaches: false),
     );
@@ -100,11 +111,44 @@ void main() {
     Directory(root).deleteSync(recursive: true);
   });
 
+  testWidgets('settings are kept, and a broken file stops cleaning', (
+    tester,
+  ) async {
+    final keep = '${config.path}${Platform.pathSeparator}keep';
+    AppState(settingsFile: settingsFile)
+      ..updateOptions(
+        (o) => o.copyWith(protectedFolders: [keep], minAgeDays: 30),
+      )
+      ..setMethod(CleanMethod.delete);
+
+    var state = AppState(settingsFile: settingsFile);
+    expect(state.options.protectedFolders, [keep]);
+    expect(state.options.minAgeDays, 30);
+    expect(state.method, CleanMethod.trash, reason: 'never remembered');
+    expect(state.configProblem, isNull);
+
+    File(settingsFile).writeAsStringSync('{ broken');
+    state = AppState(settingsFile: settingsFile);
+    expect(state.configProblem, contains('settings'));
+    state.updateOptions((o) => o.copyWith(minAgeDays: 1));
+    expect(state.error, contains('not saved'));
+    expect(File(settingsFile).readAsStringSync(), '{ broken');
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cleaning is off'), findsOneWidget);
+
+    File(settingsFile).writeAsStringSync('{"min_age_days": 12}');
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(state.configProblem, isNull);
+    expect(state.options.minAgeDays, 12);
+  });
+
   testWidgets('AI tools page lists the tools a cache scan measured', (
     tester,
   ) async {
     // Measures the real home folder's caches; nothing is cleaned.
-    final state = AppState();
+    final state = AppState(settingsFile: settingsFile);
     state.updateOptions((o) => o.copyWith(includeProjects: false));
     await tester.pumpWidget(NKCleanerApp(state: state));
     await tester.pumpAndSettle();

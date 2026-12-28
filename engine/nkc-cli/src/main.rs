@@ -5,6 +5,7 @@ use nkc_core::guard::Guard;
 use nkc_core::paths::BaseDirs;
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
+use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::{Candidate, CandidateKind, Risk};
 use std::io::Write;
 use std::path::PathBuf;
@@ -140,7 +141,7 @@ fn main() -> Result<()> {
                 (true, false) => CleanMode::Trash,
                 (true, true) => CleanMode::Delete,
             };
-            let guard = Guard::new(&ctx.base.home);
+            let guard = Guard::new(&ctx.base.home).with_protected(&ctx.protected);
             let cleaner = Cleaner {
                 rules: &ctx.rules,
                 base: &ctx.base,
@@ -150,6 +151,7 @@ fn main() -> Result<()> {
                 mode,
                 audit_log: default_audit_log(),
                 allow_commands,
+                min_age_days: scan.min_age_days,
             };
             let home = ctx.base.home.clone();
             let rep = cleaner.execute(&selected, &opts, &AtomicBool::new(false), &|ev| {
@@ -253,6 +255,8 @@ fn main() -> Result<()> {
 struct Ctx {
     rules: RuleSet,
     base: BaseDirs,
+    /// Folders protected in the app's Settings.
+    protected: Vec<PathBuf>,
 }
 
 impl Ctx {
@@ -260,17 +264,19 @@ impl Ctx {
         let base = BaseDirs::from_system().context("cannot determine the home folder")?;
         let rules = match &a.rules_dir {
             Some(d) => RuleSet::with_user_rules(d)?,
-            None => match dirs_config() {
-                Some(d) => RuleSet::with_user_rules(&d)?,
-                None => RuleSet::builtin(),
-            },
+            None => RuleSet::with_user_rules(&rules_dir(&base.home))?,
         };
         for r in &a.roots {
             if !r.is_dir() {
                 bail!("{} is not a folder", r.display());
             }
         }
-        Ok(Self { rules, base })
+        let protected = Settings::load(&settings_file(&base.home))?.protected;
+        Ok(Self {
+            rules,
+            base,
+            protected,
+        })
     }
 
     fn scan(&self, a: &ScanArgs, progress: bool) -> ScanReport {
@@ -279,6 +285,7 @@ impl Ctx {
             cfg.roots = a.roots.clone();
         }
         cfg.excludes.extend(a.exclude.iter().cloned());
+        cfg.protected = self.protected.clone();
         cfg.min_age_days = a.min_age_days;
         cfg.include_caches = !a.no_caches;
         cfg.include_projects = !a.no_projects;
@@ -301,10 +308,6 @@ impl Ctx {
         }
         report
     }
-}
-
-fn dirs_config() -> Option<PathBuf> {
-    BaseDirs::from_system().map(|b| b.home.join(".config/nkcleaner/rules"))
 }
 
 fn print_report(r: &ScanReport, base: &BaseDirs, min_bytes: u64) {

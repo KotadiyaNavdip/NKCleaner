@@ -4,12 +4,15 @@
 //! caller picks [`Candidate`]s; [`clean::Cleaner::execute`] re-validates each
 //! one against the rules and the [`guard::Guard`] and then removes it.
 
+pub mod activity;
 pub mod clean;
 pub mod guard;
 pub mod model;
 pub mod paths;
 pub mod rules;
+pub mod running;
 pub mod scan;
+pub mod settings;
 pub mod size;
 pub mod vcs;
 

@@ -7,9 +7,10 @@
 //! sizes each candidate. Phase 3 resolves global cache rules and measures
 //! how much disk each AI tool uses.
 
-use crate::guard::{cloud_folders, system_locations};
+use crate::activity::{is_recent, last_activity};
+use crate::guard::{cloud_folders, system_locations, ProtectedFolders};
 use crate::model::*;
-use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, unix_secs, BaseDirs};
+use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, BaseDirs};
 use crate::rules::{ProjectRule, RuleSet};
 use crate::size::{device, measure};
 use crate::vcs;
@@ -26,6 +27,10 @@ pub struct ScanConfig {
     pub roots: Vec<PathBuf>,
     /// Folders (and everything below them) the project walk skips.
     pub excludes: Vec<PathBuf>,
+    /// Folders the user protected: not searched for projects, and caches in or
+    /// around them are blocked.
+    #[serde(default)]
+    pub protected: Vec<PathBuf>,
     pub include_projects: bool,
     pub include_caches: bool,
     /// Artifacts of projects modified within this many days are blocked.
@@ -61,6 +66,7 @@ impl ScanConfig {
         Self {
             roots: vec![home.to_path_buf()],
             excludes,
+            protected: Vec::new(),
             include_projects: true,
             include_caches: true,
             min_age_days: 7,
@@ -118,7 +124,6 @@ struct FoundTarget {
 struct FoundProject {
     root: PathBuf,
     ecosystems: Vec<String>,
-    modified: Option<i64>,
     targets: Vec<FoundTarget>,
 }
 
@@ -143,7 +148,9 @@ pub fn scan(
     emit: &(dyn Fn(ScanEvent) + Sync),
 ) -> ScanReport {
     let start = Instant::now();
+    let protected = ProtectedFolders::new(&cfg.protected);
     let mut excludes = cfg.excludes.clone();
+    excludes.extend(cfg.protected.iter().cloned());
     if cfg!(not(target_os = "macos")) {
         // The guard refuses everything in these, so do not walk them even
         // when a whole drive is scanned.
@@ -188,13 +195,14 @@ pub fn scan(
             let rels: Vec<String> = p.targets.iter().map(|t| t.rel.clone()).collect();
             let tracked = repo.as_ref().map(|_| vcs::tracked_targets(&p.root, &rels));
             let dirty = repo.is_some() && vcs::is_dirty(&p.root);
-            let recent = p
-                .modified
-                .is_some_and(|m| now - m < (cfg.min_age_days as i64) * 86_400);
+            let modified = (!p.targets.is_empty() && !cancel.load(Relaxed))
+                .then(|| last_activity(rules, &p.root))
+                .flatten();
+            let recent = is_recent(modified, now, cfg.min_age_days);
             let info = ProjectInfo {
                 root: p.root.clone(),
                 ecosystems: p.ecosystems.clone(),
-                modified: p.modified,
+                modified,
                 in_git: repo.is_some(),
                 dirty,
             };
@@ -204,6 +212,9 @@ pub fn scan(
                 .into_par_iter()
                 .map(|t| {
                     let block = match &tracked {
+                        _ if protected.conflict(&t.path).is_some() => {
+                            Some(BlockReason::ProtectedByUser)
+                        }
                         Some(None) => Some(BlockReason::GitUnavailable),
                         Some(Some(set)) if set.contains(&t.rel) => Some(BlockReason::TrackedByGit),
                         _ if recent => Some(BlockReason::RecentlyActive),
@@ -218,7 +229,7 @@ pub fn scan(
                         label: t.label,
                         risk: t.risk,
                         project_root: Some(p.root.clone()),
-                        project_modified: p.modified,
+                        project_modified: modified,
                         project_dirty: dirty,
                         regen: t.regen,
                         command: None,
@@ -245,6 +256,9 @@ pub fn scan(
         cache_cands = items
             .into_par_iter()
             .map(|(rule, path)| {
+                let block = protected
+                    .conflict(&path)
+                    .map(|_| BlockReason::ProtectedByUser);
                 let c = Candidate {
                     size: measure(&path, cancel),
                     path,
@@ -258,7 +272,7 @@ pub fn scan(
                     project_dirty: false,
                     regen: rule.regen.clone(),
                     command: rule.command.clone(),
-                    block: None,
+                    block,
                     tool: rule.tool.clone(),
                 };
                 (w.emit)(ScanEvent::Candidate(c.clone()));
@@ -385,11 +399,9 @@ impl Walker<'_> {
                     });
                 }
             }
-            let modified = last_activity(&entries, &claimed);
             self.found.lock().unwrap().push(FoundProject {
                 root: dir.to_path_buf(),
                 ecosystems: matched.iter().map(|r| r.id.clone()).collect(),
-                modified,
                 targets,
             });
         }
@@ -430,15 +442,4 @@ impl Walker<'_> {
             self.visit(sub, depth + 1, root_dev, &below);
         });
     }
-}
-
-/// Newest modification time among a project's top-level entries, ignoring
-/// the build output we are about to clean.
-fn last_activity(entries: &[std::fs::DirEntry], claimed: &[PathBuf]) -> Option<i64> {
-    entries
-        .iter()
-        .filter(|e| !claimed.contains(&e.path()))
-        .filter_map(|e| e.metadata().ok()?.modified().ok())
-        .filter_map(unix_secs)
-        .max()
 }

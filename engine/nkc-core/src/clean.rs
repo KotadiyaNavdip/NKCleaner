@@ -6,10 +6,12 @@
 //! Candidates are never trusted just because the scan reported them; the UI
 //! may hand back stale or edited data.
 
+use crate::activity::{is_recent, last_activity};
 use crate::guard::Guard;
 use crate::model::{BlockReason, Candidate, CandidateKind};
 use crate::paths::{background_command, is_real_dir, now_unix, BaseDirs};
 use crate::rules::RuleSet;
+use crate::running::RunningApps;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -34,6 +36,9 @@ pub struct CleanOptions {
     pub audit_log: Option<PathBuf>,
     /// Allow rules with a `command` to run it. When false they are skipped.
     pub allow_commands: bool,
+    /// Keep build output of projects edited within this many days. Checked
+    /// again here because the scan can be hours old.
+    pub min_age_days: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,7 +113,7 @@ impl Cleaner<'_> {
                 report.cancelled = true;
                 break;
             }
-            let outcome = match self.validate(c) {
+            let outcome = match self.validate(c, opts) {
                 Err(why) => Outcome::Skipped(why),
                 Ok(()) => self.remove(c, opts),
             };
@@ -146,7 +151,7 @@ impl Cleaner<'_> {
     }
 
     /// Confirm the candidate still matches a rule exactly and passes the guard.
-    pub fn validate(&self, c: &Candidate) -> Result<(), String> {
+    pub fn validate(&self, c: &Candidate, opts: &CleanOptions) -> Result<(), String> {
         if let Some(b) = c.block {
             return Err(format!("blocked: {}", b.describe()));
         }
@@ -186,6 +191,10 @@ impl Cleaner<'_> {
                         Some(_) => {}
                     }
                 }
+                let edited = last_activity(self.rules, project);
+                if is_recent(edited, now_unix(), opts.min_age_days) {
+                    return Err(BlockReason::RecentlyActive.describe().into());
+                }
                 Some(project.clone())
             }
             CandidateKind::GlobalCache => {
@@ -198,6 +207,11 @@ impl Cleaner<'_> {
                 }
                 if c.command.is_some() && c.command != rule.command {
                     return Err("command does not match the rule".into());
+                }
+                if !rule.quit_first.is_empty() {
+                    if let Some(q) = RunningApps::now().first_of(&rule.quit_first) {
+                        return Err(format!("{0} is running; quit {0} and try again", q.app));
+                    }
                 }
                 None
             }

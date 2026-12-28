@@ -29,8 +29,30 @@ pub enum GuardError {
     ProtectedArea(String),
     #[error("path is not on a local drive")]
     NotLocal,
+    #[error("you protected {0} in Settings")]
+    ProtectedByUser(String),
     #[error("path is outside the allowed location {0}")]
     OutsideRoot(String),
+}
+
+/// Folders the user never wants cleaned.
+#[derive(Debug, Clone, Default)]
+pub struct ProtectedFolders(Vec<PathBuf>);
+
+impl ProtectedFolders {
+    pub fn new(folders: &[PathBuf]) -> Self {
+        Self(folders.iter().map(|p| canonical_or_same(p)).collect())
+    }
+
+    /// The protected folder that `path` is, is inside of, or contains.
+    /// Removing a folder that contains one would remove it too.
+    pub fn conflict(&self, path: &Path) -> Option<&Path> {
+        let p = canonical_or_same(path);
+        self.0
+            .iter()
+            .find(|x| is_within(&p, x) || is_within(x, &p))
+            .map(PathBuf::as_path)
+    }
 }
 
 /// Protected locations, resolved against a home directory.
@@ -41,6 +63,8 @@ pub struct Guard {
     exact: Vec<PathBuf>,
     /// Neither they nor anything below them is removable.
     areas: Vec<PathBuf>,
+    /// Chosen by the user.
+    protected: ProtectedFolders,
 }
 
 /// Folder names that are never removable wherever they appear in a path.
@@ -212,7 +236,19 @@ impl Guard {
             let real: Vec<PathBuf> = list.iter().filter_map(|p| canonical(p).ok()).collect();
             list.extend(real);
         }
-        Self { home, exact, areas }
+        Self {
+            home,
+            exact,
+            areas,
+            protected: ProtectedFolders::default(),
+        }
+    }
+
+    /// Also refuse everything in, and every folder around, the user's own
+    /// protected folders.
+    pub fn with_protected(mut self, folders: &[PathBuf]) -> Self {
+        self.protected = ProtectedFolders::new(folders);
+        self
     }
 
     pub fn home(&self) -> &Path {
@@ -266,6 +302,9 @@ impl Guard {
         }
         if let Some(a) = self.areas.iter().find(|a| is_within(&canon, a)) {
             return Err(GuardError::ProtectedArea(a.display().to_string()));
+        }
+        if let Some(p) = self.protected.conflict(&canon) {
+            return Err(GuardError::ProtectedByUser(p.display().to_string()));
         }
         for c in canon.components() {
             if let Component::Normal(n) = c {
@@ -543,6 +582,25 @@ mod tests {
             let d = home.join(p);
             fs::create_dir_all(&d).unwrap();
             assert!(g.check(&d, None).is_ok(), "{p:?} must be allowed");
+        }
+    }
+
+    #[test]
+    fn refuses_anything_in_or_around_a_folder_the_user_protected() {
+        let (_t, g, home) = setup();
+        for p in ["code/app/build/keep", "code/app/dist", "code/other/build"] {
+            fs::create_dir_all(home.join(p)).unwrap();
+        }
+        let g = g.with_protected(&[home.join("code/app/build/keep"), home.join("code/gone")]);
+        for p in ["code/app/build", "code/app/build/keep"] {
+            let e = g.check(&home.join(p), None);
+            assert!(
+                matches!(e, Err(GuardError::ProtectedByUser(_))),
+                "{p}: {e:?}"
+            );
+        }
+        for p in ["code/app/dist", "code/other/build"] {
+            assert!(g.check(&home.join(p), None).is_ok(), "{p}");
         }
     }
 

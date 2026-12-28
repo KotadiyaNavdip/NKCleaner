@@ -55,6 +55,38 @@ pub fn marker_matches(marker: &str, dir: &Path, names: &[String]) -> bool {
     }
 }
 
+/// An app that must not be running while its cache is cleaned. In TOML either a
+/// name, `"Cursor"`, or `{ app = "VS Code", process = "Code" }` when the
+/// program is called something else than the app.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(from = "QuitAppToml")]
+pub struct QuitApp {
+    /// Name shown to the user.
+    pub app: String,
+    /// The program's file name without `.exe`, or on macOS the name of its
+    /// `.app` bundle.
+    pub process: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum QuitAppToml {
+    Name(String),
+    Full { app: String, process: String },
+}
+
+impl From<QuitAppToml> for QuitApp {
+    fn from(t: QuitAppToml) -> Self {
+        match t {
+            QuitAppToml::Name(n) => QuitApp {
+                app: n.clone(),
+                process: n,
+            },
+            QuitAppToml::Full { app, process } => QuitApp { app, process },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct CacheRule {
     pub id: String,
@@ -70,6 +102,9 @@ pub struct CacheRule {
     /// The `[[tool]]` this cache belongs to, for AI tool caches.
     #[serde(default)]
     pub tool: Option<String>,
+    /// Apps that must be closed first. While one runs, the item is skipped.
+    #[serde(default)]
+    pub quit_first: Vec<QuitApp>,
 }
 
 impl CacheRule {
@@ -266,6 +301,12 @@ impl RuleSet {
             for t in &c.paths {
                 check_template(&c.id, t)?;
             }
+            if c.quit_first
+                .iter()
+                .any(|q| q.app.trim().is_empty() || q.process.trim().is_empty())
+            {
+                return Err(bad(&c.id, "quit_first has an empty name"));
+            }
             if let Some(tool) = &c.tool {
                 if !self.tools.iter().any(|t| &t.id == tool) {
                     return Err(bad(&c.id, &format!("tool {tool:?} has no [[tool]] rule")));
@@ -393,6 +434,31 @@ mod tests {
         for c in r.caches.iter().filter_map(|c| c.tool.as_ref()) {
             assert!(r.tool(c).is_some());
         }
+    }
+
+    #[test]
+    fn rules_that_say_to_quit_an_app_name_it() {
+        for c in &RuleSet::builtin().caches {
+            let text = c.regen.as_deref().unwrap_or("");
+            let says_so = text.contains("; quit ") || text.contains("; close ");
+            assert_eq!(says_so, !c.quit_first.is_empty(), "{}", c.id);
+        }
+    }
+
+    #[test]
+    fn quit_first_takes_a_name_or_an_app_with_its_program() {
+        let toml = "[[cache]]\nid='c'\nname='c'\npaths=['~/x']\nrisk='safe'\n\
+            quit_first=['Cursor', { app='VS Code', process='Code' }]\n";
+        let set = RuleSet::parse(toml, "t").unwrap();
+        let q = &set.caches[0].quit_first;
+        assert_eq!(
+            (q[0].app.as_str(), q[0].process.as_str()),
+            ("Cursor", "Cursor")
+        );
+        assert_eq!(
+            (q[1].app.as_str(), q[1].process.as_str()),
+            ("VS Code", "Code")
+        );
     }
 
     #[test]
