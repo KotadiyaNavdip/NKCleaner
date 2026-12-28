@@ -23,6 +23,8 @@ pub enum GuardError {
     MountPoint,
     #[error("another file system is mounted inside it, at {0}")]
     ContainsMount(String),
+    #[error("cannot tell if another file system is mounted inside it")]
+    MountsUnknown,
     #[error("path is too close to the file-system root")]
     TooShallow,
     #[error("path is a protected folder: {0}")]
@@ -67,6 +69,9 @@ pub struct Guard {
     exact: Vec<PathBuf>,
     /// Neither they nor anything below them is removable.
     areas: Vec<PathBuf>,
+    /// The same for browser and mail profiles: passwords, history, open tabs.
+    /// Only removing the browser itself may take its profile along.
+    profiles: Vec<PathBuf>,
     /// Chosen by the user.
     protected: ProtectedFolders,
 }
@@ -80,6 +85,45 @@ const PROTECTED_COMPONENTS: &[&str] = &[
     "System Volume Information",
 ];
 const PROTECTED_SUFFIXES: &[&str] = &[".photoslibrary", ".musiclibrary", ".tvlibrary"];
+
+/// Where browsers and Thunderbird keep profiles, in the folder for app data of
+/// each OS. All are used on every OS: one that does not exist does no harm.
+const PROFILES: &[&str] = &[
+    // In `~/Library/Application Support`
+    "Google/Chrome",
+    "Google/Chrome Beta",
+    "Google/Chrome Dev",
+    "Google/Chrome Canary",
+    "Google/Chrome SxS",
+    "Chromium",
+    "BraveSoftware",
+    "Microsoft Edge",
+    "Microsoft Edge Beta",
+    "Microsoft Edge Dev",
+    "Microsoft Edge Canary",
+    "Vivaldi",
+    "Arc",
+    "Dia",
+    "Firefox",
+    "zen",
+    "com.operasoftware.Opera",
+    "com.operasoftware.OperaGX",
+    "Thunderbird",
+    // In `AppData`
+    "Mozilla",
+    "Opera Software",
+    // In `~/.config`
+    "google-chrome",
+    "google-chrome-beta",
+    "google-chrome-unstable",
+    "chromium",
+    "microsoft-edge",
+    "microsoft-edge-beta",
+    "microsoft-edge-dev",
+    "vivaldi",
+    "opera",
+    "mozilla",
+];
 
 impl Guard {
     pub fn for_system() -> Option<Self> {
@@ -217,8 +261,11 @@ impl Guard {
             h("AppData/Roaming/Microsoft"),
             h("AppData/Local/JetBrains/Toolbox"),
             h("AppData/Local/Yarn/Data"),
-            // Linux: Snap and Flatpak app data, installed programs, passwords,
-            // browser and mail profiles, and the Trash.
+            // The disks of Docker and of Linux on Windows.
+            h("AppData/Local/Docker"),
+            h("AppData/Local/wsl"),
+            // Linux: Snap and Flatpak app data, installed programs, passwords
+            // and the Trash.
             h("snap"),
             h(".var/app"),
             h(".local/bin"),
@@ -227,16 +274,42 @@ impl Guard {
             h(".local/share/flatpak"),
             h(".local/share/keyrings"),
             h(".local/share/JetBrains/Toolbox"),
-            h(".mozilla"),
-            h(".thunderbird"),
-            h(".config/mozilla"),
-            h(".config/google-chrome"),
-            h(".config/chromium"),
         ];
+        let mut profiles: Vec<PathBuf> = [".mozilla", ".thunderbird", ".zen"].map(h).to_vec();
+        for data in [
+            "Library/Application Support",
+            "AppData/Local",
+            "AppData/Roaming",
+            ".config",
+        ] {
+            profiles.extend(PROFILES.iter().map(|p| h(data).join(p)));
+        }
+        // On Linux variables such as XDG_DATA_HOME can move these.
+        if cfg!(target_os = "linux") {
+            for data in [dirs::data_dir(), dirs::data_local_dir()]
+                .into_iter()
+                .flatten()
+            {
+                areas.extend(
+                    [
+                        "Trash",
+                        "applications",
+                        "flatpak",
+                        "keyrings",
+                        "JetBrains/Toolbox",
+                    ]
+                    .map(|p| data.join(p)),
+                );
+            }
+            if let Some(config) = dirs::config_dir() {
+                exact.push(config.join("Code"));
+                profiles.extend(PROFILES.iter().map(|p| config.join(p)));
+            }
+        }
         areas.extend(system_locations(&home));
         areas.extend(cloud_folders(&home));
         // The real folders behind any of these that are symlinks or junctions.
-        for list in [&mut exact, &mut areas] {
+        for list in [&mut exact, &mut areas, &mut profiles] {
             let real: Vec<PathBuf> = list.iter().filter_map(|p| canonical(p).ok()).collect();
             list.extend(real);
         }
@@ -244,6 +317,7 @@ impl Guard {
             home,
             exact,
             areas,
+            profiles,
             protected: ProtectedFolders::default(),
         }
     }
@@ -294,6 +368,7 @@ impl Guard {
             .exact
             .iter()
             .chain(&self.areas)
+            .chain(&self.profiles)
             .find(|p| is_within(p, &canon) && p.exists())
         {
             Some(p) => Err(GuardError::Protected(p.display().to_string())),
@@ -359,7 +434,12 @@ impl Guard {
         if !is_within(&canon, &library) {
             return Err(GuardError::OutsideRoot(library.display().to_string()));
         }
-        self.check_any(path)
+        // If the app is a browser, its profile is the data to remove.
+        let with_profiles = Self {
+            profiles: Vec::new(),
+            ..self.clone()
+        };
+        with_profiles.check_any(path)
     }
 
     fn check_location(&self, path: &Path, root: Option<&Path>) -> Result<PathBuf, GuardError> {
@@ -373,7 +453,7 @@ impl Guard {
         if is_mount_point(&canon) {
             return Err(GuardError::MountPoint);
         }
-        if let Some(m) = mount_inside(&canon) {
+        if let Some(m) = mount_inside(&canon)? {
             return Err(GuardError::ContainsMount(m.display().to_string()));
         }
         let depth = canon
@@ -394,7 +474,12 @@ impl Guard {
         if let Some(e) = self.exact.iter().find(|e| same_path(e, &canon)) {
             return Err(GuardError::Protected(e.display().to_string()));
         }
-        if let Some(a) = self.areas.iter().find(|a| is_within(&canon, a)) {
+        if let Some(a) = self
+            .areas
+            .iter()
+            .chain(&self.profiles)
+            .find(|a| is_within(&canon, a))
+        {
             return Err(GuardError::ProtectedArea(a.display().to_string()));
         }
         if let Some(p) = self.protected.conflict(&canon) {
@@ -513,32 +598,49 @@ pub fn system_locations(home: &Path) -> Vec<PathBuf> {
     .to_vec()
 }
 
-/// OneDrive folders on Windows. Deleting a file there also deletes it from the
-/// cloud. (On macOS these are under `~/Library/CloudStorage`.)
-#[cfg(windows)]
+/// Folders in the home folder that OneDrive, Dropbox and similar keep in the
+/// cloud. Deleting a file there also deletes it from the cloud. (Newer versions
+/// on macOS use `~/Library/CloudStorage`, which is protected anyway.)
 pub fn cloud_folders(home: &Path) -> Vec<PathBuf> {
+    #[cfg(windows)]
     let mut out: Vec<PathBuf> = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
         .into_iter()
         .filter_map(env_folder)
         .collect();
-    // "OneDrive" and "OneDrive - Company"
+    #[cfg(not(windows))]
+    let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(home) {
-        out.extend(rd.flatten().map(|e| e.path()).filter(|p| {
-            p.file_name().is_some_and(|n| {
-                n.to_string_lossy()
-                    .to_ascii_lowercase()
-                    .starts_with("onedrive")
-            })
-        }));
+        out.extend(
+            rd.flatten()
+                .filter(|e| is_cloud_name(&e.file_name().to_string_lossy()))
+                .map(|e| e.path()),
+        );
     }
     out.sort();
     out.dedup();
     out
 }
 
-#[cfg(not(windows))]
-pub fn cloud_folders(_home: &Path) -> Vec<PathBuf> {
-    Vec::new()
+fn is_cloud_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    [
+        "onedrive",
+        "dropbox",
+        "google drive",
+        "googledrive",
+        "nextcloud",
+        "owncloud",
+        "pclouddrive",
+        "box sync",
+    ]
+    .iter()
+    .any(|cloud| {
+        // Also "OneDrive - Company" and "Dropbox (Personal)", but not a
+        // project called `dropbox-client`.
+        name.strip_prefix(cloud).is_some_and(|rest| {
+            rest.is_empty() || rest.starts_with(" - ") || rest.starts_with(" (")
+        })
+    })
 }
 
 /// The folder an environment variable names. Ignores empty and relative values
@@ -585,26 +687,42 @@ pub fn is_mount_point(p: &Path) -> bool {
 /// does not find bind mounts, which can show a folder of the same disk; what is
 /// behind one must never be deleted along with the folder it is mounted in.
 #[cfg(target_os = "linux")]
-fn mount_inside(canon: &Path) -> Option<PathBuf> {
-    let info = std::fs::read("/proc/self/mountinfo").ok()?;
-    first_mount_within(&info, canon)
+fn mount_inside(canon: &Path) -> Result<Option<PathBuf>, GuardError> {
+    let mounts = mount_points().map_err(|_| GuardError::MountsUnknown)?;
+    Ok(first_within(mounts, canon))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn mount_inside(_canon: &Path) -> Option<PathBuf> {
-    None
+fn mount_inside(_canon: &Path) -> Result<Option<PathBuf>, GuardError> {
+    Ok(None)
 }
 
-/// Search the text of `/proc/self/mountinfo`, whose fifth field is the mount
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn first_within(mounts: Vec<PathBuf>, dir: &Path) -> Option<PathBuf> {
+    mounts.into_iter().find(|m| m.starts_with(dir))
+}
+
+/// Every mount point, also those that show a folder of the same disk.
+#[cfg(target_os = "linux")]
+pub(crate) fn mount_points() -> std::io::Result<Vec<PathBuf>> {
+    let mounts = parse_mounts(&std::fs::read("/proc/self/mountinfo")?);
+    // There is always one, at least for `/`.
+    match mounts.is_empty() {
+        true => Err(std::io::ErrorKind::InvalidData.into()),
+        false => Ok(mounts),
+    }
+}
+
+/// Read the text of `/proc/self/mountinfo`, whose fifth field is the mount
 /// point, with spaces and other special characters written as `\040`.
 #[cfg(any(target_os = "linux", all(test, unix)))]
-fn first_mount_within(mountinfo: &[u8], dir: &Path) -> Option<PathBuf> {
+fn parse_mounts(mountinfo: &[u8]) -> Vec<PathBuf> {
     use std::os::unix::ffi::OsStringExt;
     mountinfo
         .split(|b| *b == b'\n')
         .filter_map(|line| line.split(|b| *b == b' ').nth(4))
         .map(|field| PathBuf::from(std::ffi::OsString::from_vec(unescape_octal(field))))
-        .find(|m| m.starts_with(dir))
+        .collect()
 }
 
 #[cfg(any(target_os = "linux", all(test, unix)))]
@@ -722,6 +840,61 @@ mod tests {
         for p in ["Library/Mail/a.dmg", "keep/a.dmg", "Downloads/none.dmg"] {
             assert!(g.check_file(&home.join(p)).is_err(), "{p}");
         }
+    }
+
+    #[test]
+    fn protects_browser_profiles_on_every_os() {
+        let (_t, g, home) = setup();
+        for p in [
+            "Library/Application Support/Google/Chrome/Default",
+            "Library/Application Support/Firefox/Profiles",
+            "AppData/Local/Google/Chrome/User Data",
+            "AppData/Local/BraveSoftware/Brave-Browser",
+            "AppData/Roaming/Mozilla/Firefox",
+            ".config/BraveSoftware/Brave-Browser",
+            ".config/microsoft-edge/Default",
+            ".mozilla/firefox",
+        ] {
+            let d = home.join(p);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("Cookies"), "x").unwrap();
+            for e in [g.check(&d, None), g.check_any(&d.join("Cookies"))] {
+                assert!(matches!(e, Err(GuardError::ProtectedArea(_))), "{p}: {e:?}");
+            }
+        }
+        // The folder around a profile, but not what lies next to it.
+        let google = home.join("Library/Application Support/Google");
+        assert!(g.check_any(&google).is_err());
+        let other = google.join("DriveFS");
+        fs::create_dir_all(&other).unwrap();
+        assert!(g.check_any(&other).is_ok());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_browser_can_be_removed_with_its_profile() {
+        let (_t, g, home) = setup();
+        let d = home.join("Library/Application Support/Firefox");
+        fs::create_dir_all(&d).unwrap();
+        assert!(g.check_any(&d).is_err());
+        assert!(g.check_app_data(&d, "org.mozilla.firefox").is_ok());
+    }
+
+    #[test]
+    fn protects_cloud_folders_but_not_projects_named_after_them() {
+        let t = tempfile::tempdir().unwrap();
+        let home = canonical(t.path()).unwrap().join("home");
+        for p in ["Dropbox (Personal)/app/build", "dropbox-client/app/build"] {
+            fs::create_dir_all(home.join(p)).unwrap();
+        }
+        let g = Guard::new(&home);
+        assert!(g
+            .check(&home.join("Dropbox (Personal)/app/build"), None)
+            .is_err());
+        assert!(g
+            .check(&home.join("dropbox-client/app/build"), None)
+            .is_ok());
+        assert!(is_cloud_name("OneDrive - Company") && is_cloud_name("Google Drive"));
     }
 
     #[test]
@@ -913,7 +1086,7 @@ mod tests {
             40 22 8:2 /srv/data /home/a/app/build/data rw - ext4 /dev/sda2 rw\n\
             41 22 0:50 / /home/a/my\\040app/node_modules rw - tmpfs tmpfs rw\n\
             garbage\n";
-        let find = |p: &str| first_mount_within(info, Path::new(p));
+        let find = |p: &str| first_within(parse_mounts(info), Path::new(p));
         // A bind mount of the same disk, below the folder.
         assert_eq!(
             find("/home/a/app/build"),
@@ -941,6 +1114,6 @@ mod tests {
         }
         // Always a mount point, whatever the file system.
         assert!(g.check(Path::new("/proc"), None).is_err());
-        assert!(mount_inside(Path::new("/")).is_some());
+        assert!(mount_inside(Path::new("/")).unwrap().is_some());
     }
 }

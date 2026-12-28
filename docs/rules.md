@@ -49,12 +49,24 @@ risk = "safe"
 regen = "Rebuilt by Xcode on next build"
 # command = ["xcrun", "simctl", "delete", "unavailable"]   # run this instead of trashing
 # quit_first = ["Cursor"]                                  # skip while this app runs
+# inside = ["caches", "index"]                             # clean only these folders in each path
+# keep_newest = 2                                          # keep the 2 folders changed last
 ```
+
+`inside` is for a folder that also holds something to keep. JetBrains IDEs, for
+example, keep earlier versions of your files next to their caches.
+
+`keep_newest` needs a `*` in every path, and applies to each path separately.
+
+A `command` is looked for in your `PATH` and in the usual folders for developer
+tools. If it is not installed, the item is listed but cannot be cleaned.
 
 `quit_first` lists apps that must be closed. Use the name of the app, or
 `{ app = "VS Code", process = "Code" }` when its program has another name. The
 process is the program's file name without `.exe`. On macOS it can also be the
-name of the `.app`, without `.app`.
+name of the `.app`, without `.app`. For a program with a common name, give the
+end of its path, such as `jbr/bin/java`. If NKCleaner cannot tell which programs
+are running, it skips these items.
 
 If one of your rule files has an error, NKCleaner names it and cleans nothing
 until you fix it.

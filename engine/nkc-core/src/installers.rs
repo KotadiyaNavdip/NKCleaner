@@ -30,10 +30,10 @@ pub fn is_installer_name(name: &str) -> bool {
     let Some((stem, ext)) = lower.rsplit_once('.') else {
         return false;
     };
-    // Many programs are a single `.exe`, so there the name has to say it.
-    !stem.is_empty()
-        && (EXTENSIONS.contains(&ext)
-            || ext == "exe" && (stem.contains("setup") || stem.contains("install")))
+    // Many programs are a single `.exe`, so there the name has to say it. One
+    // that uninstalls something may be the only way to do so.
+    let says_so = || stem.contains("setup") || stem.replace("uninstall", "").contains("install");
+    !stem.is_empty() && (EXTENSIONS.contains(&ext) || ext == "exe" && says_so())
 }
 
 /// The folders searched. One kept in the cloud is left out: removing a file
@@ -126,11 +126,14 @@ pub fn check_unchanged(
     Ok(())
 }
 
-/// Disk images that are open right now, or `None` if macOS did not say.
-/// Always empty on other systems, where an open image cannot be moved.
+/// Disk images that are open right now, or `None` if the system did not say.
+/// Always empty on Windows, where an open image cannot be moved.
 pub fn mounted_images() -> Option<Vec<PathBuf>> {
-    if !cfg!(target_os = "macos") {
+    if cfg!(windows) {
         return Some(Vec::new());
+    }
+    if cfg!(target_os = "linux") {
+        return loop_images(Path::new("/sys/block"));
     }
     let out = background_command("/usr/bin/hdiutil")
         .arg("info")
@@ -139,6 +142,17 @@ pub fn mounted_images() -> Option<Vec<PathBuf>> {
     out.status
         .success()
         .then(|| image_paths(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Files that Linux shows as disks, listed in `/sys/block/loop*/loop`.
+fn loop_images(devices: &Path) -> Option<Vec<PathBuf>> {
+    let images = std::fs::read_dir(devices)
+        .ok()?
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("loop/backing_file")).ok())
+        .map(|file| PathBuf::from(file.trim_end_matches('\n')))
+        .collect();
+    Some(images)
 }
 
 pub fn can_be_mounted(path: &Path) -> bool {
@@ -171,11 +185,14 @@ mod tests {
             "code_1.2_amd64.deb",
             "VSCodeUserSetup-x64.exe",
             "python-installer.exe",
+            "Uninstaller-Tool-Setup.exe",
         ] {
             assert!(is_installer_name(yes), "{yes}");
         }
         for no in [
             "rufus-4.5.exe",
+            "uninstall.exe",
+            "Uninstaller.exe",
             "photos.zip",
             "Krita.AppImage",
             "dmg",
@@ -196,6 +213,20 @@ mod tests {
             image_paths(info),
             [PathBuf::from("/Users/a/Downloads/My App: 2.dmg")]
         );
+    }
+
+    #[test]
+    fn reads_the_images_linux_has_open() {
+        let t = tempfile::tempdir().unwrap();
+        let open = t.path().join("loop3/loop");
+        std::fs::create_dir_all(&open).unwrap();
+        std::fs::create_dir_all(t.path().join("sda")).unwrap();
+        std::fs::write(open.join("backing_file"), "/home/a/my os.iso\n").unwrap();
+        assert_eq!(
+            loop_images(t.path()),
+            Some(vec![PathBuf::from("/home/a/my os.iso")])
+        );
+        assert_eq!(loop_images(&t.path().join("none")), None);
     }
 
     #[cfg(target_os = "macos")]

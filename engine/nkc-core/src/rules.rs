@@ -2,7 +2,7 @@
 //! binary, and users can add their own files to extend or override them.
 
 use crate::model::Risk;
-use crate::paths::{canonical_or_same, current_os, BaseDirs};
+use crate::paths::{canonical_or_same, current_os, is_real_dir, BaseDirs};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -94,6 +94,14 @@ pub struct CacheRule {
     #[serde(default)]
     pub os: Vec<String>,
     pub paths: Vec<String>,
+    /// Clean only these folders inside each path, when what lies next to them
+    /// must stay.
+    #[serde(default)]
+    pub inside: Vec<String>,
+    /// Keep this many of the folders each path with a `*` finds, the ones
+    /// changed last.
+    #[serde(default)]
+    pub keep_newest: Option<usize>,
     pub risk: Risk,
     #[serde(default)]
     pub regen: Option<String>,
@@ -118,10 +126,36 @@ impl CacheRule {
         let mut seen = HashSet::new();
         self.paths
             .iter()
-            .flat_map(|t| base.resolve(t))
+            .flat_map(|t| {
+                let mut found = base.resolve(t);
+                if let Some(keep) = self.keep_newest {
+                    drop_newest(&mut found, keep);
+                }
+                found
+            })
+            .flat_map(|p| match self.inside.is_empty() {
+                true => vec![p],
+                false => self
+                    .inside
+                    .iter()
+                    .map(|name| p.join(name))
+                    .filter(|p| is_real_dir(p))
+                    .collect(),
+            })
             .filter(|p| seen.insert(canonical_or_same(p)))
             .collect()
     }
+}
+
+/// Take the `keep` folders changed last off the list. One whose time cannot be
+/// read counts as new.
+fn drop_newest(folders: &mut Vec<PathBuf>, keep: usize) {
+    let changed = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    folders.sort_by_cached_key(|p| {
+        let t = changed(p);
+        (t.is_none(), t, p.clone())
+    });
+    folders.truncate(folders.len().saturating_sub(keep));
 }
 
 /// An AI tool. Its `data` folders are measured to show how much disk the tool
@@ -300,6 +334,17 @@ impl RuleSet {
         for c in &self.caches {
             for t in &c.paths {
                 check_template(&c.id, t)?;
+                if c.keep_newest.is_some() && !t.contains('*') {
+                    return Err(bad(&c.id, "keep_newest needs a * in every path"));
+                }
+            }
+            if c.inside.iter().any(|n| {
+                n.trim().is_empty() || n == "." || n == ".." || n.contains(['/', '\\', ':', '*'])
+            }) {
+                return Err(bad(&c.id, "inside must list plain folder names"));
+            }
+            if c.command.as_ref().is_some_and(Vec::is_empty) {
+                return Err(bad(&c.id, "command is empty"));
             }
             if c.quit_first
                 .iter()
@@ -462,6 +507,84 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_folders_changed_last() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = BaseDirs::rooted_at(tmp.path());
+        let rule = "[[cache]]\nid='c'\nname='c'\npaths=['~/v/*']\nrisk='safe'\nkeep_newest=2\n";
+        let rules = RuleSet::parse(rule, "t").unwrap();
+        let found = || rules.caches[0].resolve(&base);
+        assert!(found().is_empty());
+        let now = std::time::SystemTime::now();
+        // Named so that sorting by name gives another answer.
+        for (name, days) in [("9", 40), ("10", 30), ("1", 1)] {
+            let d = tmp.path().join("v").join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            let time = now - std::time::Duration::from_secs(days * 86_400);
+            #[cfg(unix)]
+            std::fs::File::open(&d).unwrap().set_modified(time).unwrap();
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                // See `open_for_times` in tests/scan_and_clean.rs.
+                std::fs::OpenOptions::new()
+                    .access_mode(0x0100)
+                    .custom_flags(0x0200_0000)
+                    .open(&d)
+                    .unwrap()
+                    .set_modified(time)
+                    .unwrap();
+            }
+        }
+        assert_eq!(found(), [tmp.path().join("v/9")]);
+    }
+
+    #[test]
+    fn cleans_only_the_named_folders_inside() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = BaseDirs::rooted_at(tmp.path());
+        let ide = tmp.path().join("Library/Caches/JetBrains/GoLand2026.1");
+        for d in ["caches", "LocalHistory", "index"] {
+            std::fs::create_dir_all(ide.join(d)).unwrap();
+        }
+        let rule = "[[cache]]\nid='c'\nname='c'\npaths=['{cache}/JetBrains/*']\n\
+            inside=['caches','index','tmp']\nrisk='safe'\n";
+        let found = RuleSet::parse(rule, "t").unwrap().caches[0].resolve(&base);
+        assert_eq!(found, [ide.join("caches"), ide.join("index")]);
+    }
+
+    #[test]
+    fn rejects_bad_inside_and_keep_newest() {
+        for extra in [
+            "inside=['../x']",
+            "inside=['a/b']",
+            "inside=['']",
+            "keep_newest=1",
+            "command=[]",
+        ] {
+            let toml =
+                format!("[[cache]]\nid='c'\nname='c'\npaths=['~/x']\nrisk='safe'\n{extra}\n");
+            let set = RuleSet::parse(&toml, "t").unwrap();
+            assert!(set.validate().is_err(), "{extra} should be rejected");
+        }
+    }
+
+    /// What was once marked as safe to lose, and is not.
+    #[test]
+    fn history_is_never_selected() {
+        let r = RuleSet::builtin();
+        for c in r.caches.iter() {
+            if c.regen
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("Not regenerable")
+            {
+                assert_eq!(c.risk, Risk::Review, "{}", c.id);
+            }
+        }
+        assert_eq!(r.cache("gemini.tmp").unwrap().risk, Risk::Review);
+    }
+
+    #[test]
     fn rejects_unknown_tool_and_bad_tool_paths() {
         let unknown = "[[cache]]\nid='c'\nname='c'\ntool='nope'\npaths=['~/x']\nrisk='safe'\n";
         assert!(RuleSet::parse(unknown, "t").unwrap().validate().is_err());
@@ -526,7 +649,13 @@ mod tests {
         assert!(on_os.len() > 20);
         for c in &on_os {
             for t in &c.paths {
-                std::fs::create_dir_all(base.expand(&t.replace('*', "2026.1"))).unwrap();
+                for version in ["2026.1", "2026.2", "2026.3"] {
+                    let d = base.expand(&t.replace('*', version));
+                    std::fs::create_dir_all(&d).unwrap();
+                    for name in &c.inside {
+                        std::fs::create_dir_all(d.join(name)).unwrap();
+                    }
+                }
             }
         }
         let guard = crate::guard::Guard::new(&base.home);
@@ -553,6 +682,9 @@ mod tests {
             &[
                 local.join("Yarn/Data/global/node_modules"),
                 local.join("JetBrains/Toolbox/apps/IDEA"),
+                local.join("JetBrains/IntelliJIdea2026.1/LocalHistory"),
+                local.join("Google/AndroidStudio2026.1/LocalHistory"),
+                local.join("Yarn/Berry/cache"),
                 local.join("Programs/Antigravity"),
                 local.join("Antigravity IDE/bin"),
                 local.join("pnpm/global"),
@@ -574,6 +706,8 @@ mod tests {
             &[
                 home.join(".local/share/JetBrains/Toolbox/apps/idea"),
                 home.join(".local/share/pnpm/global"),
+                home.join(".cache/JetBrains/IntelliJIdea2026.1/LocalHistory"),
+                home.join(".cache/Homebrew/api"),
                 home.join(".local/bin"),
                 home.join(".config/Code/User"),
                 home.join(".config/Cursor/User"),
@@ -582,6 +716,26 @@ mod tests {
                 home.join(".cargo/bin"),
                 home.join(".npm/_logs"),
                 home.join("snap/code/current"),
+            ],
+        );
+    }
+
+    #[test]
+    fn macos_cache_rules_pass_the_guard_and_spare_what_must_stay() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = crate::paths::canonical(tmp.path()).unwrap().join("home");
+        let caches = home.join("Library/Caches");
+        check_rules_spare(
+            "macos",
+            &BaseDirs::rooted_at(&home),
+            &[
+                caches.join("JetBrains/IntelliJIdea2026.1/LocalHistory"),
+                caches.join("Google/AndroidStudio2026.1/LocalHistory"),
+                caches.join("Google/Chrome"),
+                caches.join("Homebrew/api"),
+                home.join("Library/pnpm/global"),
+                home.join("Library/Application Support/Code/User"),
+                home.join("Library/Application Support/Claude/config"),
             ],
         );
     }

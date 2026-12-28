@@ -14,6 +14,9 @@
 # `os` limits a rule to macos / linux / windows (omit for all).
 # `command` (optional) is run instead of moving the path to the Trash, for
 # tools that manage their own state. The size shown is then an upper bound.
+# `inside` (optional) cleans only the named folders in each path, when others
+# next to them must stay.
+# `keep_newest` (optional) keeps that many of the folders a `*` finds.
 # `quit_first` (optional) names apps that must be closed: while one of them is
 # running, the item is skipped.
 
@@ -23,7 +26,8 @@ name = "Xcode DerivedData"
 os = ["macos"]
 paths = ["~/Library/Developer/Xcode/DerivedData"]
 risk = "safe"
-regen = "Rebuilt by Xcode on next build"
+regen = "Rebuilt by Xcode on next build; quit Xcode first"
+quit_first = ["Xcode", "xcodebuild"]
 
 [[cache]]
 id = "xcode.archives"
@@ -35,15 +39,18 @@ regen = "Not regenerable: archived builds (needed for crash symbolication)"
 
 [[cache]]
 id = "xcode.device_support"
-name = "Device support files"
+name = "Old device support files"
 os = ["macos"]
+# One folder for each version of iOS a connected device had.
 paths = [
-  "~/Library/Developer/Xcode/iOS DeviceSupport",
-  "~/Library/Developer/Xcode/watchOS DeviceSupport",
-  "~/Library/Developer/Xcode/tvOS DeviceSupport",
+  "~/Library/Developer/Xcode/iOS DeviceSupport/*",
+  "~/Library/Developer/Xcode/watchOS DeviceSupport/*",
+  "~/Library/Developer/Xcode/tvOS DeviceSupport/*",
 ]
+keep_newest = 2
 risk = "caution"
-regen = "Re-copied from the device on next connect"
+regen = "Re-copied when a device with that version is connected; quit Xcode first"
+quit_first = ["Xcode"]
 
 [[cache]]
 id = "xcode.simulator_caches"
@@ -51,7 +58,8 @@ name = "Simulator caches"
 os = ["macos"]
 paths = ["~/Library/Developer/CoreSimulator/Caches"]
 risk = "safe"
-regen = "Recreated by Simulator"
+regen = "Recreated by Simulator; quit Simulator and Xcode first"
+quit_first = ["Simulator", "Xcode"]
 
 [[cache]]
 id = "xcode.unavailable_simulators"
@@ -68,14 +76,17 @@ name = "Xcode app cache"
 os = ["macos"]
 paths = ["{cache}/com.apple.dt.Xcode"]
 risk = "safe"
-regen = "Recreated by Xcode"
+regen = "Recreated by Xcode; quit Xcode first"
+quit_first = ["Xcode"]
 
 [[cache]]
 id = "gradle.caches"
 name = "Gradle caches"
 paths = ["~/.gradle/caches"]
 risk = "caution"
-regen = "Dependencies re-downloaded on next build"
+regen = "Dependencies re-downloaded on next build; close Gradle first (./gradlew --stop)"
+# Gradle runs in Java, which has no name of its own.
+quit_first = [{ app = "Java (Gradle)", process = "java" }]
 
 [[cache]]
 id = "gradle.wrapper"
@@ -89,7 +100,8 @@ id = "gradle.daemon"
 name = "Gradle daemon logs"
 paths = ["~/.gradle/daemon"]
 risk = "safe"
-regen = "Recreated by Gradle"
+regen = "Recreated by Gradle; close Gradle first (./gradlew --stop)"
+quit_first = [{ app = "Java (Gradle)", process = "java" }]
 
 [[cache]]
 id = "pub.cache"
@@ -136,7 +148,8 @@ id = "yarn.cache.windows"
 name = "Yarn cache"
 os = ["windows"]
 # Not {local}/Yarn itself: Yarn\Data holds globally installed packages.
-paths = ["{local}/Yarn/Cache", "{local}/Yarn/Berry/cache"]
+# Not {local}/Yarn/Berry/cache either: Plug'n'Play projects run from it.
+paths = ["{local}/Yarn/Cache"]
 risk = "caution"
 regen = "Re-downloaded on next yarn install"
 
@@ -146,15 +159,17 @@ name = "pnpm store"
 os = ["macos"]
 paths = ["~/Library/pnpm/store"]
 risk = "caution"
-regen = "Re-downloaded on next pnpm install"
+regen = "Only packages that no project links to are removed; pnpm downloads them again if needed"
+command = ["pnpm", "store", "prune"]
 
 [[cache]]
 id = "pnpm.store.linux"
 name = "pnpm store"
 os = ["linux"]
-paths = ["~/.local/share/pnpm/store"]
+paths = ["{local}/pnpm/store"]
 risk = "caution"
-regen = "Re-downloaded on next pnpm install"
+regen = "Only packages that no project links to are removed; pnpm downloads them again if needed"
+command = ["pnpm", "store", "prune"]
 
 [[cache]]
 id = "pnpm.store.windows"
@@ -162,7 +177,8 @@ name = "pnpm store"
 os = ["windows"]
 paths = ["{local}/pnpm/store"]
 risk = "caution"
-regen = "Re-downloaded on next pnpm install"
+regen = "Only packages that no project links to are removed; pnpm downloads them again if needed"
+command = ["pnpm", "store", "prune"]
 
 [[cache]]
 id = "cargo.registry"
@@ -190,17 +206,61 @@ regen = "Re-downloaded on next pod install"
 id = "homebrew.cache"
 name = "Homebrew downloads"
 os = ["macos", "linux"]
-paths = ["{cache}/Homebrew"]
+# Not {cache}/Homebrew itself: Homebrew/api holds the lists of all formulas.
+paths = ["{cache}/Homebrew/downloads"]
 risk = "safe"
 regen = "Re-downloaded only if a formula is reinstalled"
 
 [[cache]]
 id = "jetbrains.cache"
 name = "JetBrains IDE caches"
-os = ["macos", "linux"]
-paths = ["{cache}/JetBrains", "{cache}/Google/AndroidStudio*"]
+os = ["macos"]
+paths = ["{cache}/JetBrains/*", "{cache}/Google/AndroidStudio*"]
+# Next to these is LocalHistory: earlier versions of your files.
+inside = ["caches", "index", "tmp", "log"]
 risk = "caution"
-regen = "IDE re-indexes projects on next open"
+regen = "IDE re-indexes projects on next open; close the IDE first"
+quit_first = [
+  "IntelliJ IDEA",
+  "IntelliJ IDEA CE",
+  "IntelliJ IDEA Ultimate",
+  "PyCharm",
+  "PyCharm CE",
+  "WebStorm",
+  "PhpStorm",
+  "GoLand",
+  "RubyMine",
+  "CLion",
+  "Rider",
+  "RustRover",
+  "DataGrip",
+  "Android Studio",
+  "Android Studio Preview",
+]
+
+[[cache]]
+id = "jetbrains.cache.linux"
+name = "JetBrains IDE caches"
+os = ["linux"]
+paths = ["{cache}/JetBrains/*", "{cache}/Google/AndroidStudio*"]
+inside = ["caches", "index", "tmp", "log"]
+risk = "caution"
+regen = "IDE re-indexes projects on next open; close the IDE first"
+# Started by its script, an IDE is only the Java that comes with it.
+quit_first = [
+  { app = "IntelliJ IDEA", process = "idea" },
+  { app = "PyCharm", process = "pycharm" },
+  { app = "WebStorm", process = "webstorm" },
+  { app = "PhpStorm", process = "phpstorm" },
+  { app = "GoLand", process = "goland" },
+  { app = "RubyMine", process = "rubymine" },
+  { app = "CLion", process = "clion" },
+  { app = "Rider", process = "rider" },
+  { app = "RustRover", process = "rustrover" },
+  { app = "DataGrip", process = "datagrip" },
+  { app = "Android Studio", process = "studio" },
+  { app = "the JetBrains IDE", process = "jbr/bin/java" },
+]
 
 [[cache]]
 id = "jetbrains.cache.windows"
@@ -222,6 +282,7 @@ paths = [
   "{local}/JetBrains/DataGrip*",
   "{local}/Google/AndroidStudio*",
 ]
+inside = ["caches", "index", "tmp", "log"]
 risk = "caution"
 regen = "IDE re-indexes projects on next open; close the IDE first"
 quit_first = [
@@ -243,7 +304,8 @@ id = "go.build"
 name = "Go build cache"
 paths = ["{cache}/go-build"]
 risk = "safe"
-regen = "Rebuilt by go build"
+regen = "Rebuilt by go build; close Go first"
+quit_first = [{ app = "Go", process = "go" }]
 
 [[cache]]
 id = "pip.cache"
@@ -271,7 +333,8 @@ paths = [
   "~/Library/Application Support/Code/CachedExtensionVSIXs",
 ]
 risk = "safe"
-regen = "Recreated by VS Code"
+regen = "Recreated by VS Code; close VS Code first"
+quit_first = [{ app = "VS Code", process = "Visual Studio Code" }]
 
 [[cache]]
 id = "vscode.cache.windows"

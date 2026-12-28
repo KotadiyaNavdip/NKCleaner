@@ -40,15 +40,16 @@ id = "claude_code.shell_snapshots"
 tool = "claude_code"
 name = "Claude Code shell snapshots"
 paths = ["~/.claude/shell-snapshots"]
-risk = "safe"
-regen = "Recreated by Claude Code"
+risk = "caution"
+regen = "Open sessions need them, new ones make their own; close Claude Code first"
+quit_first = [{ app = "Claude Code", process = "claude-code" }]
 
 [[cache]]
 id = "claude_code.file_history"
 tool = "claude_code"
 name = "Claude Code file checkpoints"
 paths = ["~/.claude/file-history"]
-risk = "caution"
+risk = "review"
 regen = "Not regenerable: /rewind can no longer restore earlier file versions"
 
 [[cache]]
@@ -250,8 +251,9 @@ id = "antigravity.agent_cache"
 tool = "antigravity"
 name = "Antigravity agent cache"
 paths = ["~/.gemini/antigravity/cache"]
-risk = "safe"
-regen = "Recreated by Antigravity"
+risk = "caution"
+regen = "Recreated by Antigravity; quit Antigravity first"
+quit_first = ["Antigravity", "Antigravity IDE"]
 
 [[cache]]
 id = "antigravity.recordings"
@@ -307,8 +309,9 @@ id = "codex.cache"
 tool = "codex"
 name = "Codex cache"
 paths = ["~/.codex/cache", "{cache}/com.openai.codex"]
-risk = "safe"
-regen = "Recreated by Codex"
+risk = "caution"
+regen = "Recreated by Codex, but updates may be downloaded again; quit Codex first"
+quit_first = ["Codex", { app = "Codex", process = "codex" }]
 
 [[cache]]
 id = "codex.sessions"
@@ -344,8 +347,8 @@ id = "gemini.tmp"
 tool = "gemini"
 name = "Gemini CLI temp files"
 paths = ["~/.gemini/tmp"]
-risk = "safe"
-regen = "Recreated by Gemini CLI"
+risk = "review"
+regen = "Not regenerable: also holds saved chats and prompt history"
 
 # --------------------------------------------------------------------- Cursor
 
@@ -444,5 +447,5 @@ id = "huggingface.hub"
 tool = "huggingface"
 name = "Hugging Face model cache"
 paths = ["~/.cache/huggingface/hub"]
-risk = "caution"
-regen = "Models are downloaded again on next use"
+risk = "review"
+regen = "Models must be downloaded again, and models you made or changed are lost"

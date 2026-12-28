@@ -180,6 +180,9 @@ struct Walk<'a> {
     devices: Vec<u64>,
     /// Reached another way, or not files at all.
     skip: Vec<PathBuf>,
+    /// Where other disks are mounted. They are not entered, but pointed out:
+    /// on Linux the home folder is often one.
+    other_disks: Vec<PathBuf>,
     cancel: &'a AtomicBool,
     emit: &'a (dyn Fn(ExploreProgress) + Sync),
     files: AtomicU64,
@@ -207,6 +210,12 @@ impl Walk<'_> {
             let path = e.path();
             if ft.is_dir() {
                 let elsewhere = device_of(&md).is_some_and(|d| !self.devices.contains(&d));
+                if self.other_disks.contains(&path) {
+                    let mut disk = Node::folder(e.file_name(), EntryKind::Folder);
+                    disk.measured = false;
+                    node.add(disk, self.opts.listed_from);
+                    continue;
+                }
                 if elsewhere || self.skip.contains(&path) {
                     continue;
                 }
@@ -297,10 +306,16 @@ impl Tree {
             devices.extend(device(Path::new("/System/Volumes/Data")));
             skip.push(PathBuf::from("/System/Volumes"));
         }
+        let other_disks = if cfg!(target_os = "linux") {
+            crate::volumes_mounted_in(&root)
+        } else {
+            Vec::new()
+        };
         let walk = Walk {
             opts,
             devices,
             skip,
+            other_disks,
             cancel,
             emit,
             files: AtomicU64::new(0),

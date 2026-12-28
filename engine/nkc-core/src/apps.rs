@@ -170,7 +170,7 @@ pub fn installed(places: &Places, guard: &Guard) -> Vec<App> {
             }
             Some(App {
                 name: name_of(&path),
-                block: block(&path, id.as_deref(), guard, &running),
+                block: block(&path, id.as_deref(), guard, running.as_deref()),
                 size: measure(&path, &AtomicBool::new(false)),
                 version: info.and_then(|i| i.version),
                 bundle_id: id,
@@ -222,11 +222,17 @@ fn is_bundle(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("app"))
 }
 
-fn running_programs() -> Vec<PathBuf> {
-    crate::running::RunningApps::now().paths().to_vec()
+/// `None` if macOS does not say.
+fn running_programs() -> Option<Vec<PathBuf>> {
+    Some(crate::running::RunningApps::now().ok()?.paths().to_vec())
 }
 
-fn block(app: &Path, id: Option<&str>, guard: &Guard, running: &[PathBuf]) -> Option<String> {
+fn block(
+    app: &Path,
+    id: Option<&str>,
+    guard: &Guard,
+    running: Option<&[PathBuf]>,
+) -> Option<String> {
     let Some(id) = id else {
         return Some("it does not say which app it is; remove it in Finder".into());
     };
@@ -234,6 +240,9 @@ fn block(app: &Path, id: Option<&str>, guard: &Guard, running: &[PathBuf]) -> Op
         return Some(e.to_string());
     }
     let real = canonical_or_same(app);
+    let Some(running) = running else {
+        return Some("cannot tell if it is running; try again".into());
+    };
     if running
         .iter()
         .any(|p| p.starts_with(app) || p.starts_with(&real))
@@ -388,7 +397,7 @@ pub fn uninstall(
 ) -> Result<Vec<CleanItem>, String> {
     let plan = plan(path, places, guard)?;
     let id = bundle_id(path).ok_or("cannot read which app this is")?;
-    if let Some(why) = block(path, Some(&id), guard, &running_programs()) {
+    if let Some(why) = block(path, Some(&id), guard, running_programs().as_deref()) {
         return Err(why);
     }
     let mut out = Vec::new();

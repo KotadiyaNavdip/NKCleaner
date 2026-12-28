@@ -8,16 +8,17 @@
 //! may hand back stale or edited data.
 
 use crate::activity::{is_recent, last_activity};
+use crate::commands;
 use crate::guard::Guard;
 use crate::installers;
 use crate::model::{BlockReason, Candidate, CandidateKind};
-use crate::paths::{background_command, now_unix, BaseDirs};
+use crate::paths::{now_unix, BaseDirs};
 use crate::rules::RuleSet;
 use crate::running::RunningApps;
+use crate::size::measure;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,13 +117,21 @@ impl Cleaner<'_> {
                 report.cancelled = true;
                 break;
             }
+            let mut bytes = c.size.reclaimable;
             let outcome = match self.validate(c, opts) {
                 Err(why) => Outcome::Skipped(why),
-                Ok(()) => self.remove(c, opts),
+                Ok(()) => match &c.command {
+                    Some(cmd) => {
+                        let (outcome, freed) = run_command(cmd, &c.path, opts);
+                        bytes = freed.unwrap_or(bytes);
+                        outcome
+                    }
+                    None => self.remove(c, opts),
+                },
             };
             match &outcome {
-                Outcome::WouldRemove => report.freed_bytes += c.size.reclaimable,
-                o if o.freed_space() => report.freed_bytes += c.size.reclaimable,
+                Outcome::WouldRemove => report.freed_bytes += bytes,
+                o if o.freed_space() => report.freed_bytes += bytes,
                 Outcome::Failed(_) => report.failed += 1,
                 Outcome::Skipped(_) => report.skipped += 1,
                 _ => {}
@@ -130,7 +139,7 @@ impl Cleaner<'_> {
             let item = CleanItem {
                 path: c.path.clone(),
                 rule_id: c.rule_id.clone(),
-                bytes: c.size.reclaimable,
+                bytes,
                 outcome,
             };
             log.record(opts.mode, &item);
@@ -210,11 +219,11 @@ impl Cleaner<'_> {
                 if !rule.applies_here() || !rule.resolve(self.base).contains(&c.path) {
                     return Err("path is not one of the rule's folders".into());
                 }
-                if c.command.is_some() && c.command != rule.command {
+                if c.command != rule.command {
                     return Err("command does not match the rule".into());
                 }
                 if !rule.quit_first.is_empty() {
-                    if let Some(q) = RunningApps::now().first_of(&rule.quit_first) {
+                    if let Some(q) = RunningApps::now()?.first_of(&rule.quit_first) {
                         return Err(format!("{0} is running; quit {0} and try again", q.app));
                     }
                 }
@@ -228,15 +237,6 @@ impl Cleaner<'_> {
     }
 
     fn remove(&self, c: &Candidate, opts: &CleanOptions) -> Outcome {
-        if let Some(cmd) = &c.command {
-            if !opts.allow_commands {
-                return Outcome::Skipped("runs a command; commands are disabled".into());
-            }
-            if opts.mode == CleanMode::DryRun {
-                return Outcome::WouldRemove;
-            }
-            return run_command(cmd);
-        }
         match opts.mode {
             CleanMode::DryRun => Outcome::WouldRemove,
             CleanMode::Trash => match move_to_trash(&c.path) {
@@ -258,26 +258,36 @@ fn delete(c: &Candidate) -> std::io::Result<()> {
     }
 }
 
-fn run_command(cmd: &[String]) -> Outcome {
-    let Some((prog, args)) = cmd.split_first() else {
-        return Outcome::Failed("empty command".into());
-    };
-    match background_command(prog)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-    {
-        Ok(o) if o.status.success() => Outcome::CommandRan,
-        Ok(o) => Outcome::Failed(format!(
-            "{prog} exited with {}: {}",
-            o.status,
-            String::from_utf8_lossy(&o.stderr).trim()
-        )),
-        Err(e) => Outcome::Failed(format!("cannot run {prog}: {e}")),
+/// Also returns the bytes it freed, which only measuring again can tell.
+fn run_command(cmd: &[String], path: &Path, opts: &CleanOptions) -> (Outcome, Option<u64>) {
+    if !opts.allow_commands {
+        let why = "runs a command; commands are disabled";
+        return (Outcome::Skipped(why.into()), None);
+    }
+    if opts.mode == CleanMode::DryRun {
+        return (Outcome::WouldRemove, None);
+    }
+    // All of the folder both times: what a tool says about itself can fail once.
+    let size = || measure(path, &AtomicBool::new(false)).physical;
+    let before = size();
+    match commands::run(cmd) {
+        Ok(()) => (Outcome::CommandRan, Some(before.saturating_sub(size()))),
+        Err(e) => (Outcome::Failed(e), None),
     }
 }
 
+/// Whether there is a Trash that takes `p`. Only Linux can tell beforehand.
+pub fn can_trash(p: &Path) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if !linux_trash::moves_in_place(p)? {
+        return Err("this disk has no Trash you can use; use permanent delete".into());
+    }
+    let _ = p;
+    Ok(())
+}
+
 pub(crate) fn move_to_trash(p: &Path) -> Result<(), String> {
+    can_trash(p)?;
     #[cfg(target_os = "macos")]
     {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
@@ -292,6 +302,85 @@ pub(crate) fn move_to_trash(p: &Path) -> Result<(), String> {
         return Err("still present after moving to Trash".into());
     }
     Ok(())
+}
+
+/// Whether the Trash can take something without copying it to another disk.
+///
+/// The `trash` crate otherwise copies and then deletes: gigabytes of build
+/// output fill up the home disk, hard links come apart, and a copy that fails
+/// halfway stays behind.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod linux_trash {
+    use std::path::{Path, PathBuf};
+
+    pub struct Disk<'a> {
+        pub mounts: &'a [PathBuf],
+        pub device: &'a dyn Fn(&Path) -> Option<u64>,
+        pub writable: &'a dyn Fn(&Path) -> bool,
+        pub uid: u32,
+    }
+
+    impl Disk<'_> {
+        /// The innermost mount point `p` is in.
+        fn top(&self, p: &Path) -> &Path {
+            self.mounts
+                .iter()
+                .filter(|m| p.starts_with(m))
+                .max_by_key(|m| m.components().count())
+                .map_or(Path::new("/"), PathBuf::as_path)
+        }
+
+        /// `trash` is the Trash in the home folder, which may not exist yet.
+        pub fn moves_in_place(&self, p: &Path, trash: &Path) -> bool {
+            let Some(from) = (self.device)(p) else {
+                return false;
+            };
+            let top = self.top(p);
+            if top == self.top(trash) {
+                // A btrfs subvolume is another device without being a mount.
+                let there = trash.ancestors().find_map(|d| (self.device)(d));
+                return there == Some(from);
+            }
+            // The Trash of that disk: `.Trash/<user>`, or `.Trash-<user>`,
+            // which can be made if it is not there.
+            let shared = top.join(".Trash").join(self.uid.to_string());
+            let own = top.join(format!(".Trash-{}", self.uid));
+            let usable = |d: &Path| (self.device)(d) == Some(from) && (self.writable)(d);
+            if (self.device)(&shared).is_some() {
+                return usable(&shared);
+            }
+            match (self.device)(&own) {
+                Some(_) => usable(&own),
+                None => usable(top),
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn moves_in_place(p: &Path) -> Result<bool, String> {
+        use std::os::unix::ffi::OsStrExt;
+        let mounts = crate::guard::mount_points().map_err(|e| format!("cannot find disks: {e}"))?;
+        let data = dirs::data_dir().ok_or("cannot find the Trash")?;
+        let real = |p: &Path| crate::paths::canonical_or_same(p);
+        // The item itself may be a link, but not the folder it is in.
+        let item = match (p.parent(), p.file_name()) {
+            (Some(dir), Some(name)) => real(dir).join(name),
+            _ => return Ok(false),
+        };
+        let disk = Disk {
+            mounts: &mounts,
+            device: &crate::size::device,
+            writable: &|d| {
+                std::ffi::CString::new(d.as_os_str().as_bytes()).is_ok_and(|c| {
+                    // SAFETY: `c` is NUL-terminated and outlives the call.
+                    unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
+                })
+            },
+            // SAFETY: `getuid` has no preconditions.
+            uid: unsafe { libc::getuid() },
+        };
+        Ok(disk.moves_in_place(&item, &real(&data).join("Trash")))
+    }
 }
 
 const IN_USE: &str = "in use by another program; close it and try again";
@@ -383,6 +472,40 @@ pub fn default_audit_log() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_linux_trash_is_used_only_where_nothing_is_copied() {
+        // Home on one disk with a btrfs subvolume in it, and three others.
+        let mounts = ["/", "/home", "/data", "/locked", "/shared"].map(PathBuf::from);
+        let device = |p: &Path| match p.to_str().unwrap() {
+            // Not made yet.
+            "/home/a/.local/share/Trash" => None,
+            "/data/.Trash-1000" | "/data/.Trash/1000" => None,
+            "/locked/.Trash-1000" | "/locked/.Trash/1000" => None,
+            "/shared/.Trash-1000" => None,
+            s if s.starts_with("/home/a/sub") => Some(3),
+            s if s.starts_with("/home") => Some(2),
+            s if s.starts_with("/data") => Some(4),
+            s if s.starts_with("/locked") => Some(5),
+            s if s.starts_with("/shared") => Some(6),
+            _ => Some(1),
+        };
+        let disk = linux_trash::Disk {
+            mounts: &mounts,
+            device: &device,
+            writable: &|p| p == Path::new("/data") || p == Path::new("/shared/.Trash/1000"),
+            uid: 1000,
+        };
+        let ok =
+            |p: &str| disk.moves_in_place(Path::new(p), Path::new("/home/a/.local/share/Trash"));
+        assert!(ok("/home/a/app/build"));
+        assert!(!ok("/home/a/sub/app/build"), "another subvolume");
+        assert!(ok("/data/app/build"), "gets a Trash of its own");
+        assert!(!ok("/locked/app/build"), "its root is not writable");
+        assert!(ok("/shared/app/build"));
+        assert!(!ok("/srv/app/build"), "the root of the system disk");
+    }
 
     #[test]
     fn explains_recycle_bin_failures() {
