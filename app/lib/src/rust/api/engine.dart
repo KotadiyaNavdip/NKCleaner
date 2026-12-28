@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `guard`, `paths`, `project_item`, `rules`, `s`, `settings_path`, `strings`, `tool_item`
+// These functions are ignored because they are not marked as `pub`: `base`, `candidate_item`, `guard`, `paths`, `project_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -58,6 +58,12 @@ Stream<CleanUpdate> clean({
 void cancelClean() => RustLib.instance.api.crateApiEngineCancelClean();
 
 Future<List<Volume>> volumes() => RustLib.instance.api.crateApiEngineVolumes();
+
+/// Read the system status every two seconds until [`stop_status`].
+Stream<SystemStatus> watchStatus() =>
+    RustLib.instance.api.crateApiEngineWatchStatus();
+
+void stopStatus() => RustLib.instance.api.crateApiEngineStopStatus();
 
 /// Most recent cleanup actions, newest first.
 Future<List<HistoryEntry>> history({required int limit}) =>
@@ -262,6 +268,36 @@ class HistoryEntry {
 
 enum ItemKind { projectArtifact, globalCache, installer }
 
+class ProcessItem {
+  final PlatformInt64 pid;
+  final String name;
+
+  /// Percent of one processor core, so it can be more than 100.
+  final double cpu;
+  final PlatformInt64 memoryBytes;
+
+  const ProcessItem({
+    required this.pid,
+    required this.name,
+    required this.cpu,
+    required this.memoryBytes,
+  });
+
+  @override
+  int get hashCode =>
+      pid.hashCode ^ name.hashCode ^ cpu.hashCode ^ memoryBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProcessItem &&
+          runtimeType == other.runtimeType &&
+          pid == other.pid &&
+          name == other.name &&
+          cpu == other.cpu &&
+          memoryBytes == other.memoryBytes;
+}
+
 class ProjectItem {
   final String root;
   final String name;
@@ -418,6 +454,82 @@ sealed class ScanUpdate with _$ScanUpdate {
       ScanUpdate_Candidate;
   const factory ScanUpdate.tool(ToolUsageItem field0) = ScanUpdate_Tool;
   const factory ScanUpdate.done(ScanSummary field0) = ScanUpdate_Done;
+}
+
+/// One reading of the system. Rates are bytes per second.
+class SystemStatus {
+  final double cpu;
+  final Float64List cores;
+  final PlatformInt64 memoryUsed;
+  final PlatformInt64 memoryTotal;
+  final PlatformInt64 swapUsed;
+  final PlatformInt64 swapTotal;
+  final PlatformInt64 received;
+  final PlatformInt64 sent;
+  final PlatformInt64 diskRead;
+  final PlatformInt64 diskWritten;
+  final List<Volume> volumes;
+  final PlatformInt64 uptimeSecs;
+  final PlatformInt64 processCount;
+  final List<ProcessItem> topCpu;
+  final List<ProcessItem> topMemory;
+
+  const SystemStatus({
+    required this.cpu,
+    required this.cores,
+    required this.memoryUsed,
+    required this.memoryTotal,
+    required this.swapUsed,
+    required this.swapTotal,
+    required this.received,
+    required this.sent,
+    required this.diskRead,
+    required this.diskWritten,
+    required this.volumes,
+    required this.uptimeSecs,
+    required this.processCount,
+    required this.topCpu,
+    required this.topMemory,
+  });
+
+  @override
+  int get hashCode =>
+      cpu.hashCode ^
+      cores.hashCode ^
+      memoryUsed.hashCode ^
+      memoryTotal.hashCode ^
+      swapUsed.hashCode ^
+      swapTotal.hashCode ^
+      received.hashCode ^
+      sent.hashCode ^
+      diskRead.hashCode ^
+      diskWritten.hashCode ^
+      volumes.hashCode ^
+      uptimeSecs.hashCode ^
+      processCount.hashCode ^
+      topCpu.hashCode ^
+      topMemory.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SystemStatus &&
+          runtimeType == other.runtimeType &&
+          cpu == other.cpu &&
+          cores == other.cores &&
+          memoryUsed == other.memoryUsed &&
+          memoryTotal == other.memoryTotal &&
+          swapUsed == other.swapUsed &&
+          swapTotal == other.swapTotal &&
+          received == other.received &&
+          sent == other.sent &&
+          diskRead == other.diskRead &&
+          diskWritten == other.diskWritten &&
+          volumes == other.volumes &&
+          uptimeSecs == other.uptimeSecs &&
+          processCount == other.processCount &&
+          topCpu == other.topCpu &&
+          topMemory == other.topMemory;
 }
 
 /// Disk space used by one AI tool.

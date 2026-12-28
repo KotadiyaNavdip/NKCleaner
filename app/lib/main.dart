@@ -8,6 +8,7 @@ import 'features/installers.dart';
 import 'features/projects.dart';
 import 'features/review.dart';
 import 'features/settings.dart';
+import 'features/status.dart';
 import 'src/rust/api/engine.dart' show openFullDiskAccessSettings;
 import 'src/rust/frb_generated.dart';
 import 'state/app_state.dart';
@@ -90,6 +91,7 @@ class Shell extends StatelessWidget {
                         AppPage.aiTools => const AiToolsPage(),
                         AppPage.installers => const InstallersPage(),
                         AppPage.review => const ReviewPage(),
+                        AppPage.status => const StatusPage(),
                         AppPage.history => const HistoryPage(),
                         AppPage.settings => const SettingsPage(),
                       },
@@ -97,6 +99,7 @@ class Shell extends StatelessWidget {
                   ),
                 ),
                 if (state.selected.isNotEmpty &&
+                    state.page != AppPage.status &&
                     state.page != AppPage.review &&
                     state.page != AppPage.dashboard)
                   const _SelectionBar(),
@@ -112,26 +115,58 @@ class Shell extends StatelessWidget {
 class _Sidebar extends StatelessWidget {
   const _Sidebar();
 
-  static const _pages = <(AppPage, IconData, IconData, String)>[
-    (
-      AppPage.dashboard,
-      Icons.space_dashboard_outlined,
-      Icons.space_dashboard,
-      'Dashboard',
-    ),
-    (
-      AppPage.projects,
-      Icons.folder_copy_outlined,
-      Icons.folder_copy,
-      'Projects',
-    ),
-    (AppPage.caches, Icons.layers_outlined, Icons.layers, 'Caches'),
-    (AppPage.aiTools, Icons.smart_toy_outlined, Icons.smart_toy, 'AI tools'),
-    (AppPage.installers, Icons.archive_outlined, Icons.archive, 'Installers'),
-    (AppPage.review, Icons.fact_check_outlined, Icons.fact_check, 'Review'),
-    (AppPage.history, Icons.history, Icons.history, 'History'),
-    (AppPage.settings, Icons.tune_outlined, Icons.tune, 'Settings'),
-  ];
+  static const _groups =
+      <(String, List<(AppPage, IconData, IconData, String)>)>[
+        (
+          'CLEAN',
+          [
+            (
+              AppPage.dashboard,
+              Icons.space_dashboard_outlined,
+              Icons.space_dashboard,
+              'Dashboard',
+            ),
+            (
+              AppPage.projects,
+              Icons.folder_copy_outlined,
+              Icons.folder_copy,
+              'Projects',
+            ),
+            (AppPage.caches, Icons.layers_outlined, Icons.layers, 'Caches'),
+            (
+              AppPage.aiTools,
+              Icons.smart_toy_outlined,
+              Icons.smart_toy,
+              'AI tools',
+            ),
+            (
+              AppPage.installers,
+              Icons.archive_outlined,
+              Icons.archive,
+              'Installers',
+            ),
+            (
+              AppPage.review,
+              Icons.fact_check_outlined,
+              Icons.fact_check,
+              'Review',
+            ),
+            (AppPage.history, Icons.history, Icons.history, 'History'),
+          ],
+        ),
+        (
+          'TOOLS',
+          [
+            (
+              AppPage.status,
+              Icons.monitor_heart_outlined,
+              Icons.monitor_heart,
+              'Status',
+            ),
+            (AppPage.settings, Icons.tune_outlined, Icons.tune, 'Settings'),
+          ],
+        ),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -194,25 +229,29 @@ class _Sidebar extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 30),
-          const Padding(
-            padding: EdgeInsets.only(left: 12, bottom: 8),
-            child: Text('MENU', style: Onyx.eyebrow),
-          ),
+          const SizedBox(height: 26),
           Expanded(
             child: ListView(
+              padding: EdgeInsets.zero,
               children: [
-                for (final p in _pages)
-                  _NavItem(
-                    icon: p.$2,
-                    selectedIcon: p.$3,
-                    label: p.$4,
-                    selected: state.page == p.$1,
-                    badge: p.$1 == AppPage.review && state.selected.isNotEmpty
-                        ? state.selected.length
-                        : null,
-                    onTap: () => state.go(p.$1),
+                for (final (title, pages) in _groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, bottom: 8),
+                    child: Text(title, style: Onyx.eyebrow),
                   ),
+                  for (final p in pages)
+                    _NavItem(
+                      icon: p.$2,
+                      selectedIcon: p.$3,
+                      label: p.$4,
+                      selected: state.page == p.$1,
+                      badge: p.$1 == AppPage.review && state.selected.isNotEmpty
+                          ? state.selected.length
+                          : null,
+                      onTap: () => state.go(p.$1),
+                    ),
+                  const SizedBox(height: 14),
+                ],
               ],
             ),
           ),

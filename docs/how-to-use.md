@@ -120,6 +120,18 @@ running, its items are skipped.
 Every item you cleaned, with its original place, date and size, and anything
 that failed or was skipped.
 
+### Status
+
+![The Status page](images/status.png)
+
+What your computer is doing now: processor, memory, network, disk and the
+busiest processes. It updates every two seconds while the page is open. The
+small charts show the last two minutes. Point at one to see the value at that
+moment. This page only shows numbers and can't stop or change anything.
+
+- A process can use more than 100%, because 100% is one processor core.
+- Network traffic through a VPN is counted once.
+
 ### Settings
 
 ![The Settings page](images/settings.png)

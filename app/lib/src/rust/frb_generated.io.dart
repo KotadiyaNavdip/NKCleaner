@@ -33,6 +33,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<ScanUpdate> dco_decode_StreamSink_scan_update_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<SystemStatus> dco_decode_StreamSink_system_status_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -75,6 +80,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CleanUpdate dco_decode_clean_update(dynamic raw);
 
   @protected
+  double dco_decode_f_64(dynamic raw);
+
+  @protected
   HistoryEntry dco_decode_history_entry(dynamic raw);
 
   @protected
@@ -93,7 +101,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HistoryEntry> dco_decode_list_history_entry(dynamic raw);
 
   @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProcessItem> dco_decode_list_process_item(dynamic raw);
 
   @protected
   List<Volume> dco_decode_list_volume(dynamic raw);
@@ -103,6 +117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ProcessItem dco_decode_process_item(dynamic raw);
 
   @protected
   ProjectItem dco_decode_project_item(dynamic raw);
@@ -118,6 +135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScanUpdate dco_decode_scan_update(dynamic raw);
+
+  @protected
+  SystemStatus dco_decode_system_status(dynamic raw);
 
   @protected
   ToolUsageItem dco_decode_tool_usage_item(dynamic raw);
@@ -144,6 +164,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<ScanUpdate> sse_decode_StreamSink_scan_update_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<SystemStatus> sse_decode_StreamSink_system_status_Sse(
     SseDeserializer deserializer,
   );
 
@@ -196,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CleanUpdate sse_decode_clean_update(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
   HistoryEntry sse_decode_history_entry(SseDeserializer deserializer);
 
   @protected
@@ -216,7 +244,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProcessItem> sse_decode_list_process_item(SseDeserializer deserializer);
 
   @protected
   List<Volume> sse_decode_list_volume(SseDeserializer deserializer);
@@ -226,6 +260,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ProcessItem sse_decode_process_item(SseDeserializer deserializer);
 
   @protected
   ProjectItem sse_decode_project_item(SseDeserializer deserializer);
@@ -241,6 +278,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScanUpdate sse_decode_scan_update(SseDeserializer deserializer);
+
+  @protected
+  SystemStatus sse_decode_system_status(SseDeserializer deserializer);
 
   @protected
   ToolUsageItem sse_decode_tool_usage_item(SseDeserializer deserializer);
@@ -272,6 +312,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_scan_update_Sse(
     RustStreamSink<ScanUpdate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_system_status_Sse(
+    RustStreamSink<SystemStatus> self,
     SseSerializer serializer,
   );
 
@@ -342,6 +388,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_clean_update(CleanUpdate self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer);
 
   @protected
@@ -363,8 +412,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_f_64_strict(
+    Float64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_process_item(
+    List<ProcessItem> self,
     SseSerializer serializer,
   );
 
@@ -381,6 +442,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_process_item(ProcessItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_project_item(ProjectItem self, SseSerializer serializer);
 
   @protected
@@ -394,6 +458,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_scan_update(ScanUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_system_status(SystemStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_tool_usage_item(ToolUsageItem self, SseSerializer serializer);

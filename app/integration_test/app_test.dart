@@ -144,6 +144,35 @@ void main() {
     expect(state.options.minAgeDays, 12);
   });
 
+  testWidgets('status shows readings only while its page is open', (
+    tester,
+  ) async {
+    final state = AppState(settingsFile: settingsFile);
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.status);
+    await pumpUntil(
+      tester,
+      () => find.text('PROCESSOR').evaluate().isNotEmpty,
+      timeout: const Duration(seconds: 10),
+    );
+    expect(find.text('MEMORY'), findsOneWidget);
+    expect(find.textContaining('processes'), findsWidgets);
+    state.go(AppPage.dashboard);
+    await tester.pumpAndSettle();
+    expect(find.text('PROCESSOR'), findsNothing);
+
+    // Leaving the page ends the stream, and a new one can start.
+    final first = watchStatus().length;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    stopStatus();
+    final readings = await tester.runAsync(
+      () => first.timeout(const Duration(seconds: 2)),
+    );
+    expect(readings, 1);
+  });
+
   testWidgets('AI tools page lists the tools a cache scan measured', (
     tester,
   ) async {

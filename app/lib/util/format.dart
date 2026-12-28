@@ -11,6 +11,17 @@ String formatBytes(int bytes) {
   return '${v.toStringAsFixed(v >= 100 ? 0 : 1)} ${units[i]}';
 }
 
+/// Bytes per second.
+String formatRate(int bytesPerSecond) => '${formatBytes(bytesPerSecond)}/s';
+
+/// Time since the computer started: "6d 4h", "3h 12m" or "12m".
+String formatUptime(int seconds) {
+  final d = Duration(seconds: seconds);
+  if (d.inDays > 0) return '${d.inDays}d ${d.inHours % 24}h';
+  if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes % 60}m';
+  return '${d.inMinutes}m';
+}
+
 /// Thousands separators: 12345 -> "12,345".
 String formatCount(int n) {
   final s = n.abs().toString();

@@ -4,6 +4,8 @@
 // contain only the sample data below and nothing from this computer. The file
 // name does not end in _test.dart, so the integration tests do not run it.
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -295,6 +297,54 @@ class _SampleEngine implements RustLibApi {
   ];
 
   @override
+  Stream<SystemStatus> crateApiEngineWatchStatus() async* {
+    final volumes = await crateApiEngineVolumes();
+    for (var i = 0; i < 60; i++) {
+      double wave(double speed, double phase) =>
+          0.5 + 0.5 * math.sin(i * speed + phase) * math.cos(i * 0.21 + phase);
+      yield SystemStatus(
+        cpu: 18 + 34 * wave(0.5, 0),
+        cores: Float64List.fromList([
+          for (var c = 0; c < 10; c++) 12 + 70 * wave(0.4 + c / 9, c * 1.3),
+        ]),
+        memoryUsed: ((10.4 + 1.6 * wave(0.12, 1)) * 1000 * _mb).round(),
+        memoryTotal: 17180 * _mb,
+        swapUsed: 612 * _mb,
+        swapTotal: 2048 * _mb,
+        received: (4.8 * _mb * wave(0.7, 2)).round(),
+        sent: (0.6 * _mb * wave(0.9, 4)).round(),
+        diskRead: 2 * _mb,
+        diskWritten: 18 * _mb,
+        volumes: volumes,
+        uptimeSecs: 6 * 86400 + 4 * 3600,
+        processCount: 512,
+        topCpu: _processes,
+        topMemory: _processes,
+      );
+    }
+  }
+
+  @override
+  void crateApiEngineStopStatus() {}
+
+  static final _processes = [
+    for (final (i, (name, cpu, megabytes)) in const [
+      ('Xcode', 88.4, 2210),
+      ('qemu-system-aarch64', 41.7, 1930),
+      ('dart', 23.1, 940),
+      ('WindowServer', 9.6, 720),
+      ('node', 6.2, 385),
+      ('Code Helper', 3.8, 512),
+    ].indexed)
+      ProcessItem(
+        pid: 400 + i * 97,
+        name: name,
+        cpu: cpu,
+        memoryBytes: megabytes * _mb,
+      ),
+  ];
+
+  @override
   Future<List<HistoryEntry>> crateApiEngineHistory({
     required int limit,
   }) async => [
@@ -494,6 +544,8 @@ void main() {
 
     state.go(AppPage.history);
     await save('history');
+    state.go(AppPage.status);
+    await save('status');
     state.go(AppPage.settings);
     await save('settings');
   });
