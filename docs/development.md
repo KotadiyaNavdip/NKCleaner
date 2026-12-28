@@ -72,6 +72,9 @@ user's `rules/` folder. If either cannot be read, nothing is cleaned: they can
 list things to keep. The command-line tool uses the protected folders and rules
 from there too, but not the other settings.
 
+The Status page is separate from all this. `status.rs` reads the system through
+the `sysinfo` crate, and the app asks for readings only while the page is open.
+
 See [rules.md](rules.md) for the rule format and the guard's limits.
 
 ## CLI

@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1131623887;
+  int get rustContentHash => 2105909005;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -115,7 +115,11 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<ScanUpdate> crateApiEngineStartScan({required ScanOptions options});
 
+  void crateApiEngineStopStatus();
+
   Future<List<Volume>> crateApiEngineVolumes();
+
+  Stream<SystemStatus> crateApiEngineWatchStatus();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -522,6 +526,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  void crateApiEngineStopStatus() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEngineStopStatusConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineStopStatusConstMeta =>
+      const TaskConstMeta(debugName: "stop_status", argNames: []);
+
+  @override
   Future<List<Volume>> crateApiEngineVolumes() {
     return handler.executeNormal(
       NormalTask(
@@ -530,7 +556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -548,6 +574,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiEngineVolumesConstMeta =>
       const TaskConstMeta(debugName: "volumes", argNames: []);
 
+  @override
+  Stream<SystemStatus> crateApiEngineWatchStatus() {
+    final sink = RustStreamSink<SystemStatus>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_StreamSink_system_status_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 18,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiEngineWatchStatusConstMeta,
+          argValues: [sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiEngineWatchStatusConstMeta =>
+      const TaskConstMeta(debugName: "watch_status", argNames: ["sink"]);
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -564,6 +622,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   RustStreamSink<ScanUpdate> dco_decode_StreamSink_scan_update_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<SystemStatus> dco_decode_StreamSink_system_status_Sse(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -701,6 +767,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double dco_decode_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
   HistoryEntry dco_decode_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -748,9 +820,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Float64List;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<ProcessItem> dco_decode_list_process_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_process_item).toList();
   }
 
   @protected
@@ -769,6 +853,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  ProcessItem dco_decode_process_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return ProcessItem(
+      pid: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      cpu: dco_decode_f_64(arr[2]),
+      memoryBytes: dco_decode_i_64(arr[3]),
+    );
   }
 
   @protected
@@ -855,6 +953,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SystemStatus dco_decode_system_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return SystemStatus(
+      cpu: dco_decode_f_64(arr[0]),
+      cores: dco_decode_list_prim_f_64_strict(arr[1]),
+      memoryUsed: dco_decode_i_64(arr[2]),
+      memoryTotal: dco_decode_i_64(arr[3]),
+      swapUsed: dco_decode_i_64(arr[4]),
+      swapTotal: dco_decode_i_64(arr[5]),
+      received: dco_decode_i_64(arr[6]),
+      sent: dco_decode_i_64(arr[7]),
+      diskRead: dco_decode_i_64(arr[8]),
+      diskWritten: dco_decode_i_64(arr[9]),
+      volumes: dco_decode_list_volume(arr[10]),
+      uptimeSecs: dco_decode_i_64(arr[11]),
+      processCount: dco_decode_i_64(arr[12]),
+      topCpu: dco_decode_list_process_item(arr[13]),
+      topMemory: dco_decode_list_process_item(arr[14]),
+    );
+  }
+
+  @protected
   ToolUsageItem dco_decode_tool_usage_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -920,6 +1043,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   RustStreamSink<ScanUpdate> sse_decode_StreamSink_scan_update_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
+  RustStreamSink<SystemStatus> sse_decode_StreamSink_system_status_Sse(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1093,6 +1224,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double sse_decode_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat64();
+  }
+
+  @protected
   HistoryEntry sse_decode_history_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_timestamp = sse_decode_i_64(deserializer);
@@ -1159,10 +1296,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat64List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<ProcessItem> sse_decode_list_process_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ProcessItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_process_item(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -1197,6 +1353,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  ProcessItem sse_decode_process_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pid = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_cpu = sse_decode_f_64(deserializer);
+    var var_memoryBytes = sse_decode_i_64(deserializer);
+    return ProcessItem(
+      pid: var_pid,
+      name: var_name,
+      cpu: var_cpu,
+      memoryBytes: var_memoryBytes,
+    );
   }
 
   @protected
@@ -1304,6 +1475,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SystemStatus sse_decode_system_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_cpu = sse_decode_f_64(deserializer);
+    var var_cores = sse_decode_list_prim_f_64_strict(deserializer);
+    var var_memoryUsed = sse_decode_i_64(deserializer);
+    var var_memoryTotal = sse_decode_i_64(deserializer);
+    var var_swapUsed = sse_decode_i_64(deserializer);
+    var var_swapTotal = sse_decode_i_64(deserializer);
+    var var_received = sse_decode_i_64(deserializer);
+    var var_sent = sse_decode_i_64(deserializer);
+    var var_diskRead = sse_decode_i_64(deserializer);
+    var var_diskWritten = sse_decode_i_64(deserializer);
+    var var_volumes = sse_decode_list_volume(deserializer);
+    var var_uptimeSecs = sse_decode_i_64(deserializer);
+    var var_processCount = sse_decode_i_64(deserializer);
+    var var_topCpu = sse_decode_list_process_item(deserializer);
+    var var_topMemory = sse_decode_list_process_item(deserializer);
+    return SystemStatus(
+      cpu: var_cpu,
+      cores: var_cores,
+      memoryUsed: var_memoryUsed,
+      memoryTotal: var_memoryTotal,
+      swapUsed: var_swapUsed,
+      swapTotal: var_swapTotal,
+      received: var_received,
+      sent: var_sent,
+      diskRead: var_diskRead,
+      diskWritten: var_diskWritten,
+      volumes: var_volumes,
+      uptimeSecs: var_uptimeSecs,
+      processCount: var_processCount,
+      topCpu: var_topCpu,
+      topMemory: var_topMemory,
+    );
+  }
+
+  @protected
   ToolUsageItem sse_decode_tool_usage_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -1392,6 +1600,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.setupAndSerialize(
         codec: SseCodec(
           decodeSuccessData: sse_decode_scan_update,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_system_status_Sse(
+    RustStreamSink<SystemStatus> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_system_status,
           decodeErrorData: sse_decode_AnyhowException,
         ),
       ),
@@ -1546,6 +1771,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_f_64(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat64(self);
+  }
+
+  @protected
   void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.timestamp, serializer);
@@ -1597,6 +1828,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_f_64_strict(
+    Float64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat64List(self);
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -1604,6 +1845,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_process_item(
+    List<ProcessItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_process_item(item, serializer);
+    }
   }
 
   @protected
@@ -1636,6 +1889,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_process_item(ProcessItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.pid, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_f_64(self.cpu, serializer);
+    sse_encode_i_64(self.memoryBytes, serializer);
   }
 
   @protected
@@ -1706,6 +1968,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(4, serializer);
         sse_encode_box_autoadd_scan_summary(field0, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_system_status(SystemStatus self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self.cpu, serializer);
+    sse_encode_list_prim_f_64_strict(self.cores, serializer);
+    sse_encode_i_64(self.memoryUsed, serializer);
+    sse_encode_i_64(self.memoryTotal, serializer);
+    sse_encode_i_64(self.swapUsed, serializer);
+    sse_encode_i_64(self.swapTotal, serializer);
+    sse_encode_i_64(self.received, serializer);
+    sse_encode_i_64(self.sent, serializer);
+    sse_encode_i_64(self.diskRead, serializer);
+    sse_encode_i_64(self.diskWritten, serializer);
+    sse_encode_list_volume(self.volumes, serializer);
+    sse_encode_i_64(self.uptimeSecs, serializer);
+    sse_encode_i_64(self.processCount, serializer);
+    sse_encode_list_process_item(self.topCpu, serializer);
+    sse_encode_list_process_item(self.topMemory, serializer);
   }
 
   @protected

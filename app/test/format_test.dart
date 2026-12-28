@@ -44,6 +44,12 @@ void main() {
     expect(pathTail('Cache', 2), 'Cache');
   });
 
+  test('formatUptime', () {
+    expect(formatUptime(59), '0m');
+    expect(formatUptime(3 * 3600 + 12 * 60), '3h 12m');
+    expect(formatUptime(6 * 86400 + 4 * 3600), '6d 4h');
+  });
+
   test('parentPath', () {
     expect(parentPath('/Users/a/Downloads/x.dmg'), '/Users/a/Downloads');
     expect(parentPath(r'C:\Users\a\setup.exe'), r'C:\Users\a');

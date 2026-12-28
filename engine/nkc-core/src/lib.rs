@@ -15,6 +15,7 @@ pub mod running;
 pub mod scan;
 pub mod settings;
 pub mod size;
+pub mod status;
 pub mod vcs;
 
 pub use model::*;
@@ -24,6 +25,10 @@ pub fn volumes() -> Vec<VolumeInfo> {
     let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
         return Vec::new();
     };
+    volumes_of(&disks)
+}
+
+fn volumes_of(disks: &sysinfo::Disks) -> Vec<VolumeInfo> {
     let mut out: Vec<VolumeInfo> = disks
         .iter()
         .filter(|d| d.total_space() > 0 && !is_system_volume(d.mount_point()))

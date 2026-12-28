@@ -12,10 +12,12 @@ use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::status::{Monitor, ProcessUse, Status, FIRST_WAIT};
 use nkc_core::{Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::frb_generated::StreamSink;
 
@@ -523,17 +525,105 @@ pub fn cancel_clean() {
 }
 
 pub fn volumes() -> Vec<Volume> {
-    nkc_core::volumes()
-        .into_iter()
-        .map(|v| Volume {
-            name: v.name,
-            mount_point: s(&v.mount_point),
-            file_system: v.file_system,
-            total_bytes: v.total_bytes as i64,
-            available_bytes: v.available_bytes as i64,
-            removable: v.removable,
-        })
-        .collect()
+    nkc_core::volumes().into_iter().map(volume).collect()
+}
+
+fn volume(v: nkc_core::VolumeInfo) -> Volume {
+    Volume {
+        name: v.name,
+        mount_point: s(&v.mount_point),
+        file_system: v.file_system,
+        total_bytes: v.total_bytes as i64,
+        available_bytes: v.available_bytes as i64,
+        removable: v.removable,
+    }
+}
+
+pub struct ProcessItem {
+    pub pid: i64,
+    pub name: String,
+    /// Percent of one processor core, so it can be more than 100.
+    pub cpu: f64,
+    pub memory_bytes: i64,
+}
+
+/// One reading of the system. Rates are bytes per second.
+pub struct SystemStatus {
+    pub cpu: f64,
+    pub cores: Vec<f64>,
+    pub memory_used: i64,
+    pub memory_total: i64,
+    pub swap_used: i64,
+    pub swap_total: i64,
+    pub received: i64,
+    pub sent: i64,
+    pub disk_read: i64,
+    pub disk_written: i64,
+    pub volumes: Vec<Volume>,
+    pub uptime_secs: i64,
+    pub process_count: i64,
+    pub top_cpu: Vec<ProcessItem>,
+    pub top_memory: Vec<ProcessItem>,
+}
+
+/// Counts up whenever watching starts or stops; a watch ends when it is no
+/// longer the latest.
+static WATCH: AtomicU64 = AtomicU64::new(0);
+
+/// Read the system status every two seconds until [`stop_status`].
+pub fn watch_status(sink: StreamSink<SystemStatus>) -> anyhow::Result<()> {
+    let me = WATCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut monitor = Monitor::new().map_err(anyhow::Error::msg)?;
+    let mut wait = FIRST_WAIT;
+    loop {
+        // Short naps, so that leaving the page ends this soon.
+        let until = Instant::now() + wait;
+        while Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+            if WATCH.load(Ordering::SeqCst) != me {
+                return Ok(());
+            }
+        }
+        wait = Duration::from_secs(2);
+        if sink.add(status_item(monitor.read())).is_err() {
+            return Ok(());
+        }
+    }
+}
+
+#[frb(sync)]
+pub fn stop_status() {
+    WATCH.fetch_add(1, Ordering::SeqCst);
+}
+
+fn status_item(st: Status) -> SystemStatus {
+    let list = |v: Vec<ProcessUse>| {
+        v.into_iter()
+            .map(|p| ProcessItem {
+                pid: p.pid as i64,
+                name: p.name,
+                cpu: p.cpu as f64,
+                memory_bytes: p.memory as i64,
+            })
+            .collect()
+    };
+    SystemStatus {
+        cpu: st.cpu as f64,
+        cores: st.cores.into_iter().map(f64::from).collect(),
+        memory_used: st.memory_used as i64,
+        memory_total: st.memory_total as i64,
+        swap_used: st.swap_used as i64,
+        swap_total: st.swap_total as i64,
+        received: st.received as i64,
+        sent: st.sent as i64,
+        disk_read: st.disk_read as i64,
+        disk_written: st.disk_written as i64,
+        volumes: st.volumes.into_iter().map(volume).collect(),
+        uptime_secs: st.uptime_secs as i64,
+        process_count: st.process_count as i64,
+        top_cpu: list(st.top_cpu),
+        top_memory: list(st.top_memory),
+    }
 }
 
 /// Most recent cleanup actions, newest first.

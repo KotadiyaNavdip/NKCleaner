@@ -36,6 +36,7 @@ enum AppPage {
   aiTools,
   installers,
   review,
+  status,
   history,
   settings,
 }

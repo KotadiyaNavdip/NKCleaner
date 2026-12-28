@@ -23,6 +23,9 @@ you approve.
 - **Installers:** `.dmg`, `.pkg`, `.msi`, `.deb` and other setup files left in
   Downloads and on the Desktop.
 
+It also has a **Status** page that shows what your computer is doing now:
+processor, memory, network, disk and the busiest processes.
+
 ## Download
 
 Get the file for your system from the
