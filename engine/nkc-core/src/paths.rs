@@ -286,6 +286,12 @@ pub fn is_real_dir(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The same for a file.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_real_file(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file())
+}
+
 pub(crate) fn unix_secs(t: std::time::SystemTime) -> Option<i64> {
     t.duration_since(std::time::UNIX_EPOCH)
         .ok()

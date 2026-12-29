@@ -42,6 +42,7 @@ enum AppPage {
   review,
   disk,
   apps,
+  startup,
   status,
   history,
   settings,

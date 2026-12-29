@@ -23,6 +23,10 @@ libc.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 plist.workspace = true
 
+# Not on macOS: there it does not see how much a battery held when new.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+starship-battery.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows-registry.workspace = true
 windows-sys.workspace = true

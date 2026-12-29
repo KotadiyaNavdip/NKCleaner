@@ -10,6 +10,7 @@ import 'features/installers.dart';
 import 'features/projects.dart';
 import 'features/review.dart';
 import 'features/settings.dart';
+import 'features/startup.dart';
 import 'features/status.dart';
 import 'features/system_junk.dart';
 import 'src/rust/api/engine.dart' show openFullDiskAccessSettings;
@@ -97,6 +98,7 @@ class Shell extends StatelessWidget {
                         AppPage.review => const ReviewPage(),
                         AppPage.disk => const DiskPage(),
                         AppPage.apps => const AppsPage(),
+                        AppPage.startup => const StartupPage(),
                         AppPage.status => const StatusPage(),
                         AppPage.history => const HistoryPage(),
                         AppPage.settings => const SettingsPage(),
@@ -107,6 +109,7 @@ class Shell extends StatelessWidget {
                 if (state.selected.isNotEmpty &&
                     state.page != AppPage.disk &&
                     state.page != AppPage.apps &&
+                    state.page != AppPage.startup &&
                     state.page != AppPage.status &&
                     state.page != AppPage.review &&
                     state.page != AppPage.dashboard)
@@ -178,6 +181,12 @@ class _Sidebar extends StatelessWidget {
               'Disk',
             ),
             (AppPage.apps, Icons.apps_outlined, Icons.apps, 'Apps'),
+            (
+              AppPage.startup,
+              Icons.rocket_launch_outlined,
+              Icons.rocket_launch,
+              'Startup',
+            ),
             (
               AppPage.status,
               Icons.monitor_heart_outlined,
@@ -312,7 +321,7 @@ class _NavItemState extends State<_NavItem> {
     final sel = widget.selected;
     final fg = sel ? Onyx.gold : (_hover ? Onyx.text : Onyx.textMuted);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
@@ -321,7 +330,7 @@ class _NavItemState extends State<_NavItem> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               gradient: sel
                   ? LinearGradient(

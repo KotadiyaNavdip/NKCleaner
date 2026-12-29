@@ -3,7 +3,7 @@ resolver = "2"
 members = ["nkc-core", "nkc-cli"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 license = "MIT"
 
@@ -18,10 +18,11 @@ dirs = "7"
 dunce = "1"
 # The last release: the crate is no longer maintained. Only `clean.rs` uses it.
 trash = "5.4.2"
-sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["component", "disk", "gpu", "network", "system"] }
 clap = { version = "4.6", features = ["derive"] }
 plist = { version = "1", default-features = false }
 libc = "0.2"
+starship-battery = "0.12"
 sha2 = { version = "0.11", default-features = false }
 tempfile = "3"
 windows-registry = "0.101"

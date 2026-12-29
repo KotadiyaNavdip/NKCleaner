@@ -59,7 +59,7 @@ class _StatusPageState extends State<StatusPage> {
         PageHeader(
           title: 'System status',
           subtitle: s == null
-              ? 'Processor, memory, network and disk'
+              ? 'Health, processor, memory, network and disk'
               : 'On for ${formatUptime(s.uptimeSecs)} · '
                     '${formatCount(s.processCount)} processes',
         ),
@@ -72,6 +72,8 @@ class _StatusPageState extends State<StatusPage> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(32, 0, 32, 28),
                   children: [
+                    _health(s),
+                    const SizedBox(height: 16),
                     _pair(_cpu(s), _memory(s)),
                     const SizedBox(height: 16),
                     _pair(
@@ -108,6 +110,106 @@ class _StatusPageState extends State<StatusPage> {
         Expanded(child: b),
       ],
     ),
+  );
+
+  Widget _health(SystemStatus s) {
+    final (icon, color, word) = switch (s.health) {
+      >= 85 => (Icons.check_circle_outline, Onyx.green, 'Good'),
+      >= 60 => (Icons.error_outline, Onyx.amber, 'Fair'),
+      _ => (Icons.warning_amber, Onyx.coral, 'Needs attention'),
+    };
+    final facts = [
+      for (final b in s.batteries) _battery(b),
+      if (s.processorTemp case final t?)
+        ('Processor heat', '${t.round()} °C', null),
+      for (final g in s.graphics)
+        if (g.usage case final u?)
+          (
+            'Graphics',
+            '${u.round()}%',
+            [
+              g.name,
+              if ((g.memoryUsed, g.memoryTotal) case (
+                final used?,
+                final total?,
+              ))
+                '${formatBytes(used)} of ${formatBytes(total)}',
+            ].join(' · '),
+          ),
+    ];
+    return OnyxCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('HEALTH', style: Onyx.eyebrow),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(icon, color: color, size: 26),
+              const SizedBox(width: 12),
+              Expanded(child: _Value(word, '${s.health} of 100')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (s.findings.isEmpty)
+            const Text(
+              'Nothing to look at',
+              style: TextStyle(color: Onyx.textMuted),
+            ),
+          for (final f in s.findings)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      '−${f.points}',
+                      style: const TextStyle(
+                        color: Onyx.textMuted,
+                        fontFeatures: Onyx.tabular,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      f.text,
+                      style: const TextStyle(color: Onyx.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (facts.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Divider(),
+            ),
+            Wrap(
+              spacing: 48,
+              runSpacing: 14,
+              children: [
+                for (final (label, value, note) in facts)
+                  _Fact(label, value, note),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static (String, String, String?) _battery(BatteryStatus b) => (
+    'Battery',
+    '${b.percent.round()}%',
+    [
+      if (b.charging)
+        'charging'
+      else if (b.secondsLeft case final s?)
+        '${formatUptime(s)} left',
+      if (b.health case final h?) 'holds ${h.round()}% of new',
+      if (b.cycles case final c?) '${formatCount(c)} cycles',
+    ].join(' · '),
   );
 
   Widget _cpu(SystemStatus s) => OnyxCard(
@@ -307,6 +409,32 @@ class _Value extends StatelessWidget {
     ),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
+  );
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value, this.note);
+  final String label;
+  final String value;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(fontSize: 12, color: Onyx.textMuted)),
+      const SizedBox(height: 3),
+      Text(
+        value,
+        style: const TextStyle(
+          fontSize: 18,
+          color: Onyx.text,
+          fontFeatures: Onyx.tabular,
+        ),
+      ),
+      if (note case final n? when n.isNotEmpty)
+        Text(n, style: const TextStyle(fontSize: 12, color: Onyx.textMuted)),
+    ],
   );
 }
 

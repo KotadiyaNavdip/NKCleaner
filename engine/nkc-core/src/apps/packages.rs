@@ -149,7 +149,7 @@ pub fn desktop_file(text: &str) -> Option<DesktopFile> {
 }
 
 /// The program in an `Exec` line such as `env A=b "/opt/My App/run" --x %U`.
-fn first_program(exec: &str) -> Option<String> {
+pub fn first_program(exec: &str) -> Option<String> {
     words(exec)
         .into_iter()
         .find(|w| w != "env" && !w.ends_with("/env") && !w.contains('='))

@@ -11,11 +11,13 @@ use nkc_core::clean::{
 use nkc_core::duplicates::{Found, Suspects};
 use nkc_core::explore::{Entry, EntryKind, ExploreOptions, Tree};
 use nkc_core::guard::Guard;
+use nkc_core::health::{assess, Machine, Sensors};
 use nkc_core::paths::{days_ago, wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::startup;
 use nkc_core::status::{Monitor, ProcessUse, Status, FIRST_WAIT};
 use nkc_core::trash_can;
 use nkc_core::{BlockReason, Candidate, CandidateKind, ProjectInfo, Risk, ToolUsage};
@@ -990,6 +992,36 @@ pub struct SystemStatus {
     pub process_count: i64,
     pub top_cpu: Vec<ProcessItem>,
     pub top_memory: Vec<ProcessItem>,
+    /// 100 less the points of each finding.
+    pub health: i64,
+    pub findings: Vec<HealthFinding>,
+    pub batteries: Vec<BatteryStatus>,
+    /// The hottest part of the processor, in °C, if known.
+    pub processor_temp: Option<f64>,
+    pub graphics: Vec<GraphicsStatus>,
+}
+
+/// Something to look at, most points first.
+pub struct HealthFinding {
+    pub text: String,
+    pub points: i64,
+}
+
+pub struct BatteryStatus {
+    pub percent: f64,
+    pub charging: bool,
+    /// How much it holds, in percent of what it held when new.
+    pub health: Option<f64>,
+    pub cycles: Option<i64>,
+    /// Until it is empty, while it is in use.
+    pub seconds_left: Option<i64>,
+}
+
+pub struct GraphicsStatus {
+    pub name: String,
+    pub usage: Option<f64>,
+    pub memory_used: Option<i64>,
+    pub memory_total: Option<i64>,
 }
 
 /// Counts up whenever watching starts or stops; a watch ends when it is no
@@ -999,9 +1031,12 @@ static WATCH: AtomicU64 = AtomicU64::new(0);
 /// Read the system status every two seconds until [`stop_status`].
 pub fn watch_status(sink: StreamSink<SystemStatus>) -> anyhow::Result<()> {
     let me = WATCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let home = base()?.home;
     let mut monitor = Monitor::new().map_err(anyhow::Error::msg)?;
+    let mut sensors = Sensors::default();
+    let mut machine = Machine::default();
     let mut wait = FIRST_WAIT;
-    loop {
+    for reading in 0u64.. {
         // Short naps, so that leaving the page ends this soon.
         let until = Instant::now() + wait;
         while Instant::now() < until {
@@ -1011,10 +1046,16 @@ pub fn watch_status(sink: StreamSink<SystemStatus>) -> anyhow::Result<()> {
             }
         }
         wait = Duration::from_secs(2);
-        if sink.add(status_item(monitor.read())).is_err() {
-            return Ok(());
+        // These change slowly and take longer to read. The second reading is
+        // the first that can tell how busy the graphics are.
+        if reading < 2 || reading % 5 == 0 {
+            machine = sensors.read();
+        }
+        if sink.add(status_item(monitor.read(), machine.clone(), &home)).is_err() {
+            break;
         }
     }
+    Ok(())
 }
 
 #[frb(sync)]
@@ -1022,7 +1063,8 @@ pub fn stop_status() {
     WATCH.fetch_add(1, Ordering::SeqCst);
 }
 
-fn status_item(st: Status) -> SystemStatus {
+fn status_item(st: Status, machine: Machine, home: &Path) -> SystemStatus {
+    let health = assess(&st, &machine, home);
     let list = |v: Vec<ProcessUse>| {
         v.into_iter()
             .map(|p| ProcessItem {
@@ -1049,7 +1091,95 @@ fn status_item(st: Status) -> SystemStatus {
         process_count: st.process_count as i64,
         top_cpu: list(st.top_cpu),
         top_memory: list(st.top_memory),
+        health: health.score as i64,
+        findings: health
+            .findings
+            .into_iter()
+            .map(|f| HealthFinding { text: f.text, points: f.points as i64 })
+            .collect(),
+        batteries: machine
+            .batteries
+            .into_iter()
+            .map(|b| BatteryStatus {
+                percent: b.percent as f64,
+                charging: b.charging,
+                health: b.health.map(f64::from),
+                cycles: b.cycles.map(i64::from),
+                seconds_left: b.seconds_left.map(|s| s as i64),
+            })
+            .collect(),
+        processor_temp: machine.processor_temp.map(f64::from),
+        graphics: machine
+            .graphics
+            .into_iter()
+            .map(|g| GraphicsStatus {
+                name: g.name,
+                usage: g.usage.map(f64::from),
+                memory_used: g.memory_used.map(|b| b as i64),
+                memory_total: g.memory_total.map(|b| b as i64),
+            })
+            .collect(),
     }
+}
+
+pub enum StartsWhen {
+    SignIn,
+    Schedule,
+    /// When something asks for it.
+    Needed,
+}
+
+/// A program that starts by itself.
+pub struct StartupItem {
+    pub id: String,
+    pub name: String,
+    pub program: Option<String>,
+    pub when: StartsWhen,
+    pub enabled: bool,
+    /// The program is not there any more.
+    pub missing: bool,
+    /// Why it can't be switched here, if so.
+    pub locked: Option<String>,
+}
+
+/// What starts by itself: the user's own items first, then those of all users.
+pub fn startup_items() -> anyhow::Result<Vec<StartupItem>> {
+    let items = startup::items(&base()?.home).map_err(anyhow::Error::msg)?;
+    Ok(items
+        .into_iter()
+        .map(|i| StartupItem {
+            id: i.id,
+            name: i.name,
+            program: i.program.map(|p| s(&p)),
+            when: match i.when {
+                startup::When::SignIn => StartsWhen::SignIn,
+                startup::When::Schedule => StartsWhen::Schedule,
+                startup::When::Needed => StartsWhen::Needed,
+            },
+            enabled: i.on,
+            missing: i.missing,
+            locked: i.locked,
+        })
+        .collect())
+}
+
+/// Switch one of the user's own items on or off, from the next sign-in.
+pub fn switch_startup_item(id: String, enabled: bool) -> anyhow::Result<()> {
+    if let Some(why) = wrong_user() {
+        anyhow::bail!(why);
+    }
+    startup::switch(&base()?.home, &id, enabled).map_err(anyhow::Error::msg)
+}
+
+/// Open the system's own page for startup items (macOS and Windows).
+#[frb(sync)]
+pub fn open_startup_settings() {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
+        .spawn();
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer").arg("ms-settings:startupapps").spawn();
 }
 
 /// Most recent cleanup actions, newest first.

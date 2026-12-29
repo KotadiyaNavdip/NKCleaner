@@ -4,11 +4,13 @@ use crate::human;
 use nkc_core::apps;
 use nkc_core::clean::can_trash;
 use nkc_core::guard::Guard;
+use nkc_core::health::{Machine, Sensors};
 use nkc_core::paths::{current_os, has_full_disk_access, wrong_user, BaseDirs};
 use nkc_core::programs;
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::startup;
 use nkc_core::trash_can;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -17,6 +19,41 @@ use std::path::Path;
 /// The report, with the home folder shown as `~` so that it can be shared.
 pub fn report(base: &BaseDirs) -> String {
     hide_home(&full_report(base), &base.home)
+}
+
+/// What the sensors say, one line each.
+pub fn machine_lines(m: &Machine) -> Vec<String> {
+    let percent = |p: Option<f32>| p.map_or("not known".into(), |p| format!("{p:.0}%"));
+    let mut out = Vec::new();
+    for b in &m.batteries {
+        out.push(format!(
+            "Battery: {:.0}% full{}, holds {} of what it held when new, {} cycles",
+            b.percent,
+            if b.charging { " and charging" } else { "" },
+            percent(b.health),
+            b.cycles.map_or("unknown".into(), |c| c.to_string()),
+        ));
+    }
+    if m.batteries.is_empty() {
+        out.push("Battery: none".into());
+    }
+    let temp = m.processor_temp;
+    let temp = temp.map_or("not known".into(), |t| format!("{t:.0} °C"));
+    let slowed = if m.slowed_by_heat {
+        ", slowed down"
+    } else {
+        ""
+    };
+    out.push(format!("Processor heat: {temp}{slowed}"));
+    for g in &m.graphics {
+        out.push(format!("Graphics: {}, in use {}", g.name, percent(g.usage)));
+    }
+    let pressure = format!("{:?}", m.memory).to_lowercase();
+    out.push(format!("Memory pressure: {pressure}"));
+    if m.restart_needed {
+        out.push("Updates are waiting for a restart".into());
+    }
+    out
 }
 
 fn hide_home(text: &str, home: &Path) -> String {
@@ -134,6 +171,29 @@ fn full_report(base: &BaseDirs) -> String {
         line(format!(
             "  {source:<16} {all}, of which {removable} can be removed now"
         ));
+    }
+
+    line("\nSTARTUP ITEMS".into());
+    match startup::items(&base.home) {
+        Err(e) => line(format!("  ERROR: {e}")),
+        Ok(all) => {
+            let count = |f: &dyn Fn(&startup::Item) -> bool| all.iter().filter(|i| f(i)).count();
+            line(format!(
+                "  {}, of which {} are yours to switch, {} are off and {} lost their program",
+                all.len(),
+                count(&|i| i.locked.is_none()),
+                count(&|i| !i.on),
+                count(&|i| i.missing),
+            ));
+        }
+    }
+
+    line("\nSENSORS".into());
+    let mut sensors = Sensors::default();
+    // The first reading cannot know how busy the graphics are.
+    std::thread::sleep(nkc_core::status::FIRST_WAIT);
+    for l in machine_lines(&sensors.read()) {
+        line(format!("  {l}"));
     }
 
     line("\nDISKS".into());

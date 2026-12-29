@@ -167,7 +167,7 @@ fn file_name(p: &str) -> &str {
 
 /// Split a command line into the program and the rest. Many are written
 /// without the quotes that a path with spaces needs.
-fn split_program(line: &str, exists: &dyn Fn(&str) -> bool) -> Option<(String, String)> {
+pub fn split_program(line: &str, exists: &dyn Fn(&str) -> bool) -> Option<(String, String)> {
     if let Some(rest) = line.strip_prefix('"') {
         let (program, args) = rest.split_once('"')?;
         return known(program, exists).then(|| (program.into(), args.trim().into()));

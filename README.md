@@ -33,8 +33,11 @@ It also has a few tools:
 - **Apps** removes an app together with the data it leaves behind. On Windows it
   starts the app's own uninstaller; on Ubuntu it removes deb packages, Snaps,
   Flatpaks and AppImages.
-- **Status** shows what your computer is doing now: processor, memory, network,
-  disk and the busiest processes.
+- **Startup** lists what starts by itself when you sign in. You can switch your own
+  items off and on again.
+- **Status** shows how your computer is doing: a health score with its reasons,
+  battery, heat, graphics, processor, memory, network, disk and the busiest
+  processes.
 
 ## Download
 
