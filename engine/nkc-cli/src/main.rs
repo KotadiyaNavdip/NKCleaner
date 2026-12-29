@@ -2,7 +2,10 @@ mod doctor;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::apps::{self, Places};
+use nkc_core::clean::{
+    default_audit_log, AuditLog, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome,
+};
 use nkc_core::explore::{Entry, ExploreOptions, ExploreProgress, Tree};
 use nkc_core::guard::Guard;
 use nkc_core::paths::{wrong_user, BaseDirs};
@@ -79,6 +82,20 @@ enum Cmd {
         empty: bool,
         #[arg(long, requires = "empty")]
         yes: bool,
+    },
+    /// List installed apps, or show what removing one of them would involve.
+    Apps {
+        /// The ID of an app, from the list.
+        id: Option<String>,
+        /// Remove it. Asks for --yes as well.
+        #[arg(long, requires = "id")]
+        remove: bool,
+        #[arg(long, requires = "remove")]
+        yes: bool,
+        /// Also move this file or folder it leaves behind to the Trash
+        /// (repeatable). Only what is shown for the app counts.
+        #[arg(long, requires = "remove")]
+        leftover: Vec<PathBuf>,
     },
     /// Show disk volumes and free space.
     Volumes,
@@ -234,6 +251,13 @@ fn main() -> Result<()> {
         }
         Cmd::Disk { path, json } => disk(path, json)?,
         Cmd::Trash { empty, yes } => trash(empty, yes)?,
+        Cmd::Apps { id: None, .. } => list_apps()?,
+        Cmd::Apps {
+            id: Some(id),
+            remove,
+            yes,
+            leftover,
+        } => remove_app(&id, remove && yes, &leftover)?,
         Cmd::Volumes => {
             for v in nkc_core::volumes() {
                 let used = v.total_bytes.saturating_sub(v.available_bytes);
@@ -299,6 +323,76 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn app_context() -> Result<(Places, Guard)> {
+    let home = dirs_home()?;
+    let protected = Settings::load(&settings_file(&home))?.protected;
+    let guard = Guard::new(&home).with_protected(&protected);
+    Ok((Places::for_home(&home), guard))
+}
+
+fn list_apps() -> Result<()> {
+    let (places, guard) = app_context()?;
+    for a in apps::installed(&places, &guard) {
+        println!(
+            "{:>9}  {} {}\n           {}{}",
+            human(a.bytes),
+            a.name,
+            a.version.unwrap_or_default(),
+            a.id,
+            a.block.map(|b| format!("  KEPT: {b}")).unwrap_or_default()
+        );
+    }
+    Ok(())
+}
+
+fn remove_app(id: &str, really: bool, leftovers: &[PathBuf]) -> Result<()> {
+    let (places, guard) = app_context()?;
+    let plan = apps::plan(id, &places, &guard).map_err(anyhow::Error::msg)?;
+    if let Some(note) = &plan.note {
+        println!("{note}");
+    }
+    if !plan.also_removed.is_empty() {
+        println!("Goes along with it: {}", plan.also_removed.join(", "));
+    }
+    for l in &plan.leftovers {
+        println!(
+            "{:>9}  {}{}{}{}",
+            l.size.map_or("?".into(), |s| human(s.physical)),
+            l.path.display(),
+            if l.by_id { "" } else { "  (same name)" },
+            if l.data { "  (settings or data)" } else { "" },
+            l.block
+                .as_ref()
+                .map(|b| format!("  KEPT: {b}"))
+                .unwrap_or_default()
+        );
+    }
+    if let Some(p) = &plan.other_copy {
+        println!("Its data stays, because of {}", p.display());
+    }
+    if !really {
+        println!("Nothing was removed. Add --remove --yes to remove the app.");
+        return Ok(());
+    }
+    let done = apps::uninstall(
+        id,
+        leftovers,
+        &plan.also_removed,
+        &places,
+        &guard,
+        &AtomicBool::new(false),
+        &mut AuditLog::open(default_audit_log().as_deref()),
+    )
+    .map_err(anyhow::Error::msg)?;
+    for item in &done {
+        println!("{}: {:?}", item.path.display(), item.outcome);
+    }
+    match done.first().map(|i| &i.outcome) {
+        Some(Outcome::Failed(_) | Outcome::Skipped(_)) => bail!("the app was not removed"),
+        _ => Ok(()),
+    }
 }
 
 fn trash(empty: bool, yes: bool) -> Result<()> {

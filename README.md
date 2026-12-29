@@ -30,7 +30,9 @@ It also has a few tools:
 
 - **Disk** shows what takes up space in any folder, and can move files you pick
   to the Trash.
-- **Apps** removes an app together with the data it leaves behind (macOS only).
+- **Apps** removes an app together with the data it leaves behind. On Windows it
+  starts the app's own uninstaller; on Ubuntu it removes deb packages, Snaps,
+  Flatpaks and AppImages.
 - **Status** shows what your computer is doing now: processor, memory, network,
   disk and the busiest processes.
 
@@ -127,6 +129,8 @@ restore items, and common questions.
 - Caches of Safari, Microsoft Teams and Spotify are not covered. Neither is
   anything that needs an administrator; for some of that, such as old packages
   on Ubuntu, it shows the size and what to do.
+- Apps on Windows and Ubuntu are removed for good, not moved to the Trash. You
+  can install them again.
 - For Docker, only the build cache and images without a name can be cleaned, and
   only while Docker is running on your computer.
 

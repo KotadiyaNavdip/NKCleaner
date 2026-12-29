@@ -445,9 +445,9 @@ class _SampleEngine implements RustLibApi {
       ('Database Browser', '3.0', 188, null),
     ])
       AppItem(
+        id: name,
         path: '/Applications/$name.app',
         name: name,
-        bundleId: 'com.example.app',
         version: version,
         bytes: megabytes * _mb,
         locked: locked,
@@ -455,14 +455,17 @@ class _SampleEngine implements RustLibApi {
   ];
 
   @override
-  Future<AppPlan> crateApiEngineAppPlan({required String path}) async {
+  Future<AppPlan> crateApiEngineAppPlan({required String id}) async {
     AppLeftover item(String name, int megabytes, {bool certain = true}) =>
         AppLeftover(
           path: '$_home/Library/$name',
           bytes: megabytes * _mb,
           certain: certain,
+          data: !name.startsWith('Caches/'),
         );
     return AppPlan(
+      toTrash: true,
+      alsoRemoved: const [],
       leftovers: [
         item('Application Support/com.example.chat', 240),
         item('Caches/com.example.chat', 1310),
@@ -476,9 +479,13 @@ class _SampleEngine implements RustLibApi {
 
   @override
   Future<List<CleanResultItem>> crateApiEngineUninstallApp({
-    required String path,
+    required String id,
     required List<String> leftovers,
+    required List<String> alsoRemoved,
   }) async => const [];
+
+  @override
+  void crateApiEngineStopWaitingForUninstaller() {}
 
   @override
   void crateApiEngineStopStatus() {}

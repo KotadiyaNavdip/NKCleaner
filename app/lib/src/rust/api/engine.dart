@@ -84,23 +84,31 @@ Future<List<DiskItem>> largestFiles({required int limit}) =>
 Future<List<CleanResultItem>> trashDiskItems({required List<String> paths}) =>
     RustLib.instance.api.crateApiEngineTrashDiskItems(paths: paths);
 
-/// Apps in the Applications folders, without Apple's own.
+/// Installed apps, without those that belong to the system.
 Future<List<AppItem>> installedApps() =>
     RustLib.instance.api.crateApiEngineInstalledApps();
 
-/// Look up what an app would leave behind. Changes nothing.
-Future<AppPlan> appPlan({required String path}) =>
-    RustLib.instance.api.crateApiEngineAppPlan(path: path);
+/// Look up what removing an app would involve. Changes nothing.
+Future<AppPlan> appPlan({required String id}) =>
+    RustLib.instance.api.crateApiEngineAppPlan(id: id);
 
-/// Move an app and the chosen leftovers to the Trash. The app comes first in
-/// the result; if it could not be moved, nothing else was.
+/// Remove an app, then move the chosen leftovers to the Trash. The app comes
+/// first in the result; if it could not be removed, nothing else was.
+/// `also_removed` is what the user saw in the plan. Can take as long as the
+/// user needs for the app's own uninstaller.
 Future<List<CleanResultItem>> uninstallApp({
-  required String path,
+  required String id,
   required List<String> leftovers,
+  required List<String> alsoRemoved,
 }) => RustLib.instance.api.crateApiEngineUninstallApp(
-  path: path,
+  id: id,
   leftovers: leftovers,
+  alsoRemoved: alsoRemoved,
 );
+
+/// Stop waiting for the uninstaller of a Windows program. It stays open.
+void stopWaitingForUninstaller() =>
+    RustLib.instance.api.crateApiEngineStopWaitingForUninstaller();
 
 /// Read the system status every two seconds until [`stop_status`].
 Stream<SystemStatus> watchStatus() =>
@@ -125,32 +133,41 @@ Future<void> openFullDiskAccessSettings() =>
 Future<void> revealPath({required String path}) =>
     RustLib.instance.api.crateApiEngineRevealPath(path: path);
 
-/// An installed app. macOS only, like everything below that uses it.
 class AppItem {
-  final String path;
+  /// Tells it from every other app.
+  final String id;
   final String name;
-  final String? bundleId;
   final String? version;
+
+  /// Such as "Snap", where apps can come from more than one place.
+  final String? source;
+
+  /// Its folder or file, if it has one of its own.
+  final String? path;
+
+  /// 0 if the system does not say.
   final PlatformInt64 bytes;
 
   /// Why it can't be removed, if so.
   final String? locked;
 
   const AppItem({
-    required this.path,
+    required this.id,
     required this.name,
-    this.bundleId,
     this.version,
+    this.source,
+    this.path,
     required this.bytes,
     this.locked,
   });
 
   @override
   int get hashCode =>
-      path.hashCode ^
+      id.hashCode ^
       name.hashCode ^
-      bundleId.hashCode ^
       version.hashCode ^
+      source.hashCode ^
+      path.hashCode ^
       bytes.hashCode ^
       locked.hashCode;
 
@@ -159,10 +176,11 @@ class AppItem {
       identical(this, other) ||
       other is AppItem &&
           runtimeType == other.runtimeType &&
-          path == other.path &&
+          id == other.id &&
           name == other.name &&
-          bundleId == other.bundleId &&
           version == other.version &&
+          source == other.source &&
+          path == other.path &&
           bytes == other.bytes &&
           locked == other.locked;
 }
@@ -173,8 +191,11 @@ class AppLeftover {
   /// Unknown if macOS would ask the user before it could be measured.
   final PlatformInt64? bytes;
 
-  /// Named by the app's bundle ID, so it is certainly this app's.
+  /// Named by the app's own ID, so it is certainly this app's.
   final bool certain;
+
+  /// Can hold settings or documents, not just a cache.
+  final bool data;
 
   /// Why it is kept, if so.
   final String? locked;
@@ -183,12 +204,17 @@ class AppLeftover {
     required this.path,
     this.bytes,
     required this.certain,
+    required this.data,
     this.locked,
   });
 
   @override
   int get hashCode =>
-      path.hashCode ^ bytes.hashCode ^ certain.hashCode ^ locked.hashCode;
+      path.hashCode ^
+      bytes.hashCode ^
+      certain.hashCode ^
+      data.hashCode ^
+      locked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -198,11 +224,20 @@ class AppLeftover {
           path == other.path &&
           bytes == other.bytes &&
           certain == other.certain &&
+          data == other.data &&
           locked == other.locked;
 }
 
 /// What removing one app would involve.
 class AppPlan {
+  /// The app itself goes to the Trash. Otherwise it cannot be restored.
+  final bool toTrash;
+
+  /// How it is removed, if not that way.
+  final String? note;
+
+  /// Other packages that go along, because they need this one.
+  final List<String> alsoRemoved;
   final List<AppLeftover> leftovers;
 
   /// Belongs to the app but needs an administrator, so it stays.
@@ -215,6 +250,9 @@ class AppPlan {
   final String? brewCommand;
 
   const AppPlan({
+    required this.toTrash,
+    this.note,
+    required this.alsoRemoved,
     required this.leftovers,
     required this.leftInPlace,
     this.otherCopy,
@@ -223,6 +261,9 @@ class AppPlan {
 
   @override
   int get hashCode =>
+      toTrash.hashCode ^
+      note.hashCode ^
+      alsoRemoved.hashCode ^
       leftovers.hashCode ^
       leftInPlace.hashCode ^
       otherCopy.hashCode ^
@@ -233,6 +274,9 @@ class AppPlan {
       identical(this, other) ||
       other is AppPlan &&
           runtimeType == other.runtimeType &&
+          toTrash == other.toTrash &&
+          note == other.note &&
+          alsoRemoved == other.alsoRemoved &&
           leftovers == other.leftovers &&
           leftInPlace == other.leftInPlace &&
           otherCopy == other.otherCopy &&

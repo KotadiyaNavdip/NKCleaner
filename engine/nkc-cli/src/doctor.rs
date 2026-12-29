@@ -1,6 +1,7 @@
 //! `nkc doctor`: what NKCleaner finds on this computer. Changes nothing.
 
 use crate::human;
+use nkc_core::apps;
 use nkc_core::clean::can_trash;
 use nkc_core::guard::Guard;
 use nkc_core::paths::{current_os, has_full_disk_access, wrong_user, BaseDirs};
@@ -9,7 +10,7 @@ use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::trash_can;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -119,6 +120,20 @@ fn full_report(base: &BaseDirs) -> String {
                 false => open.iter().for_each(|a| line(format!("  {a}"))),
             }
         }
+    }
+
+    // Only counts: which apps somebody has is their own business.
+    line("\nINSTALLED APPS".into());
+    let mut counts = BTreeMap::<&str, (usize, usize)>::new();
+    for a in apps::installed(&apps::Places::for_home(&base.home), &guard) {
+        let n = counts.entry(a.source.label().unwrap_or("app")).or_default();
+        n.0 += 1;
+        n.1 += usize::from(a.block.is_none());
+    }
+    for (source, (all, removable)) in counts {
+        line(format!(
+            "  {source:<16} {all}, of which {removable} can be removed now"
+        ));
     }
 
     line("\nDISKS".into());

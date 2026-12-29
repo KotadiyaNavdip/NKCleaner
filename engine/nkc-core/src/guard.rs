@@ -491,13 +491,7 @@ impl Guard {
             && !crate::apps::is_apple(bundle_id)
             && canon == library.join("Containers").join(bundle_id)
         {
-            if is_mount_point(&canon) {
-                return Err(GuardError::MountPoint);
-            }
-            return match self.protected.conflict(&canon) {
-                Some(p) => Err(GuardError::ProtectedByUser(p.display().to_string())),
-                None => Ok(canon),
-            };
+            return self.check_exception(canon);
         }
         if !is_within(&canon, &library) {
             return Err(GuardError::OutsideRoot(library.display().to_string()));
@@ -508,6 +502,80 @@ impl Guard {
             ..self.clone()
         };
         with_profiles.check_any(path)
+    }
+
+    /// For the data of an app that was removed: a folder directly in one of the
+    /// folders for app data, or in its maker's folder there on Windows. With
+    /// the app's ID it also allows the data of exactly that Flatpak, which the
+    /// other checks refuse, and always its entry in the menu.
+    #[cfg(not(target_os = "macos"))]
+    pub fn check_app_data(&self, path: &Path, id: Option<&str>) -> Result<PathBuf, GuardError> {
+        if !path.is_absolute() {
+            return Err(GuardError::NotAbsolute);
+        }
+        let is_dir = real_metadata(path)?.is_dir();
+        let canon = canonical(path).map_err(|_| GuardError::NotFound)?;
+        let parent = canon.parent().unwrap_or(&canon);
+        #[cfg(target_os = "linux")]
+        {
+            let flatpaks = canonical_or_same(&self.home.join(".var/app"));
+            if is_dir
+                && id.is_some_and(crate::apps::is_app_id)
+                && id.is_some_and(|i| canon == flatpaks.join(i))
+            {
+                return self.check_exception(canon);
+            }
+            let menus = [Some(self.home.join(".local/share")), dirs::data_dir()];
+            let is_menu = |d: &PathBuf| canonical_or_same(&d.join("applications")) == parent;
+            if !is_dir
+                && canon.extension().is_some_and(|e| e == "desktop")
+                && menus.iter().flatten().any(is_menu)
+            {
+                return self.check_exception(canon);
+            }
+        }
+        let _ = (id, is_dir);
+        let in_home = [
+            ".config",
+            ".config/autostart",
+            ".local/share",
+            ".cache",
+            "AppData/Local",
+            "AppData/LocalLow",
+            "AppData/Roaming",
+        ]
+        .map(|d| Some(self.home.join(d)));
+        let moved = [
+            dirs::config_dir(),
+            dirs::config_dir().map(|c| c.join("autostart")),
+            dirs::data_dir(),
+            dirs::data_local_dir(),
+            dirs::cache_dir(),
+        ];
+        let is_place = |p: &Path| {
+            in_home
+                .iter()
+                .chain(&moved)
+                .flatten()
+                .any(|d| same_path(&canonical_or_same(d), p))
+        };
+        let in_place = is_place(parent) || cfg!(windows) && parent.parent().is_some_and(is_place);
+        if !in_place {
+            return Err(GuardError::OutsideRoot("the folders for app data".into()));
+        }
+        self.check_any(path)
+    }
+
+    /// The checks that hold even for what the others are told to allow.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn check_exception(&self, canon: PathBuf) -> Result<PathBuf, GuardError> {
+        if is_mount_point(&canon) {
+            return Err(GuardError::MountPoint);
+        }
+        match self.protected.conflict(&canon) {
+            Some(p) => Err(GuardError::ProtectedByUser(p.display().to_string())),
+            None => Ok(canon),
+        }
     }
 
     /// Caches inside an area or a profile. Fixed here, so that no rule can add
