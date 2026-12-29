@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'features/ai_tools.dart';
@@ -13,9 +14,11 @@ import 'features/settings.dart';
 import 'features/startup.dart';
 import 'features/status.dart';
 import 'features/system_junk.dart';
-import 'src/rust/api/engine.dart' show openFullDiskAccessSettings;
+import 'src/rust/api/engine.dart'
+    show openFullDiskAccessSettings, refreshSignIn;
 import 'src/rust/frb_generated.dart';
 import 'state/app_state.dart';
+import 'state/background.dart';
 import 'theme/onyx.dart';
 import 'util/format.dart';
 import 'util/platform.dart';
@@ -23,7 +26,11 @@ import 'widgets/common.dart';
 
 Future<void> main() async {
   await RustLib.init();
-  runApp(NKCleanerApp(state: AppState()));
+  final state = AppState();
+  runApp(NKCleanerApp(state: state));
+  await Background(state).start();
+  // A build under development should not become what starts at sign-in.
+  if (kReleaseMode) await refreshSignIn();
 }
 
 class NKCleanerApp extends StatelessWidget {

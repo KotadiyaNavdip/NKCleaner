@@ -1,5 +1,6 @@
 //! What the user chose in Settings, kept between runs.
 
+use crate::schedule::ScanEvery;
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,10 @@ pub struct Settings {
     pub include_system: Option<bool>,
     pub include_installers: Option<bool>,
     pub check_git: Option<bool>,
+    /// Stay in the menu bar or the notification area when the window closes.
+    pub keep_running: Option<bool>,
+    /// Only counts together with `keep_running`.
+    pub scan_every: Option<ScanEvery>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -100,6 +105,8 @@ mod tests {
             protected: vec!["/a/b/keep".into()],
             min_age_days: Some(30),
             check_git: Some(true),
+            keep_running: Some(true),
+            scan_every: Some(ScanEvery::Week),
             ..Default::default()
         };
         s.save(&file).unwrap();

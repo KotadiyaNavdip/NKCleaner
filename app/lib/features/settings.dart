@@ -1,7 +1,9 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/rust/api/engine.dart' show ScanEvery;
 import '../state/app_state.dart';
+import '../state/background.dart';
 import '../theme/onyx.dart';
 import '../util/format.dart';
 import '../util/platform.dart';
@@ -124,6 +126,57 @@ class SettingsPage extends StatelessWidget {
                 value: o.includeInstallers,
                 onChanged: (v) => state.updateOptions(
                   (o) => o.copyWith(includeInstallers: v),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _Section(
+          title: 'In the background',
+          icon: Icons.schedule,
+          description: 'Look for things to clean, even without a window',
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: const Text('Keep running when the window is closed'),
+                subtitle: Text(
+                  'NKCleaner stays in the $iconPlace. To end it, choose Quit there.',
+                ),
+                value: o.keepRunning,
+                onChanged: state.keepRunning,
+              ),
+              SwitchListTile(
+                title: const Text('Start when you sign in'),
+                subtitle: const Text('Without opening the window'),
+                value: o.keepRunning && (state.startsAtSignIn ?? false),
+                onChanged: o.keepRunning && state.startsAtSignIn != null
+                    ? state.startAtSignIn
+                    : null,
+              ),
+              ListTile(
+                enabled: o.keepRunning,
+                title: const Text('Scan by itself'),
+                subtitle: const Text(
+                  'Only looks and never cleans. You get a message if there is '
+                  '1 GB or more to clean. Starts after your first own scan.',
+                ),
+                trailing: SegmentedButton<ScanEvery>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final e in ScanEvery.values)
+                      ButtonSegment(value: e, label: Text(e.label)),
+                  ],
+                  selected: {o.scanEvery},
+                  onSelectionChanged: o.keepRunning
+                      ? (s) {
+                          state.updateOptions(
+                            (o) => o.copyWith(scanEvery: s.single),
+                          );
+                          if (s.single != ScanEvery.never) {
+                            Background.askToNotify();
+                          }
+                        }
+                      : null,
                 ),
               ),
             ],

@@ -78,3 +78,104 @@ pub fn switch(home: &Path, id: &str, on: bool) -> Result<(), String> {
         false => Err("the system did not accept the change".into()),
     }
 }
+
+/// Tells NKCleaner to start without showing its window.
+pub const IN_BACKGROUND: &str = "--background";
+
+fn own(home: &Path) -> Result<Option<Item>, String> {
+    let id = system::own_id(home);
+    Ok(system::items(home)?.into_iter().find(|i| i.id == id))
+}
+
+/// Whether NKCleaner itself starts when the user signs in.
+pub fn starts_itself(home: &Path) -> Result<bool, String> {
+    Ok(own(home)?.is_some_and(|i| i.on))
+}
+
+/// Make NKCleaner, the program at `exe`, start when the user signs in, or not
+/// any more. This is the only item that is ever added or removed.
+pub fn start_itself(home: &Path, exe: &Path, on: bool) -> Result<(), String> {
+    if on {
+        may_start(exe)?;
+        system::add_own(home, exe)?;
+        // The user may have switched it off in the system's settings.
+        switch(home, &system::own_id(home), true)?;
+    } else if own(home)?.is_some() {
+        system::remove_own(home)?;
+    }
+    match starts_itself(home)? == on {
+        true => Ok(()),
+        false => Err("the system did not accept the change".into()),
+    }
+}
+
+/// Correct the entry of NKCleaner after the app was moved. Leaves it switched
+/// off if it is.
+pub fn refresh_itself(home: &Path, exe: &Path) -> Result<(), String> {
+    match own(home)? {
+        Some(i) if i.program.as_deref() != Some(exe) && may_start(exe).is_ok() => {
+            system::add_own(home, exe)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// macOS runs an app that was not moved out of its download from a place that
+/// is gone after a restart, and a disk image is not there later either.
+fn may_start(exe: &Path) -> Result<(), String> {
+    let temporary = cfg!(target_os = "macos")
+        && (exe.starts_with("/Volumes") || exe.iter().any(|p| p == "AppTranslocation"));
+    match temporary {
+        true => Err("move NKCleaner to the Applications folder first".into()),
+        false => Ok(()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_and_removes_only_itself() {
+        let t = tempfile::tempdir().unwrap();
+        // Links in the path of the temporary folder would hide the item.
+        let home = &t.path().canonicalize().unwrap();
+        let exe = home.join("My App/nkcleaner");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "").unwrap();
+        assert!(!starts_itself(home).unwrap());
+        start_itself(home, &exe, false).unwrap();
+
+        start_itself(home, &exe, true).unwrap();
+        start_itself(home, &exe, true).unwrap();
+        let item = own(home).unwrap().unwrap();
+        #[cfg(target_os = "linux")]
+        assert_eq!(item.name, "NKCleaner");
+        assert_eq!(item.program.as_deref(), Some(exe.as_path()));
+        assert_eq!((item.on, item.missing, &item.locked), (true, false, &None));
+        assert_eq!(item.when, When::SignIn);
+
+        let moved = home.join("nkcleaner");
+        std::fs::rename(&exe, &moved).unwrap();
+        refresh_itself(home, &moved).unwrap();
+        assert_eq!(own(home).unwrap().unwrap().program, Some(moved.clone()));
+
+        start_itself(home, &moved, false).unwrap();
+        assert!(own(home).unwrap().is_none());
+        refresh_itself(home, &moved).unwrap();
+        assert!(own(home).unwrap().is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn does_not_start_from_a_disk_image() {
+        let t = tempfile::tempdir().unwrap();
+        for exe in [
+            "/Volumes/NKCleaner/a",
+            "/private/var/x/AppTranslocation/y/a",
+        ] {
+            assert!(start_itself(t.path(), Path::new(exe), true).is_err());
+        }
+        assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+}

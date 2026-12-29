@@ -8,6 +8,9 @@ done
 if command -v pkg-config >/dev/null && ! pkg-config --exists gtk+-3.0; then
   missing+=("libgtk-3-dev")
 fi
+if command -v pkg-config >/dev/null && ! pkg-config --exists ayatana-appindicator3-0.1; then
+  missing+=("libayatana-appindicator3-dev")
+fi
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "Missing: ${missing[*]}. See 'App' in docs/development.md." >&2
   exit 1

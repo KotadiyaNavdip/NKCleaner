@@ -303,8 +303,32 @@ app, it is back on **Move to Trash**.
 - **Safety:** how many days a project counts as recent after an edit, and the git check.
   Leave the git check on.
 - **What to scan:** projects, caches, system junk and installers.
+- **In the background:** see below.
 - **Custom rules:** teach NKCleaner about new folders. See
   [Writing rules](rules.md).
+
+#### In the background
+
+![In the background, on the Settings page](images/background.png)
+
+All of this is off until you turn it on.
+
+- **Keep running when the window is closed:** NKCleaner stays as an icon in the menu
+  bar (macOS), the notification area of the taskbar (Windows) or the top bar (Ubuntu).
+  Its menu opens the window, starts a scan, says when the last scan was, and quits the
+  app. Without this, closing the window ends the app.
+- **Start when you sign in:** only the icon appears, without the window. NKCleaner is
+  then on the **Startup** page too. If you move the app, open it once so that it can
+  correct its entry.
+- **Scan by itself:** every day or every week, while NKCleaner is running. Such a scan
+  only looks. **It never cleans anything.** You get a message if there is 1 GB or more
+  that is safe to clean. The first scan is always one you start yourself, and
+  NKCleaner doesn't scan by itself while you are looking at results.
+
+On macOS, the system asks once whether NKCleaner may show notifications. On Windows,
+the icon can be behind the small arrow of the taskbar. If you use a Linux desktop that
+has no place for such icons, open NKCleaner again from the list of apps to get its
+window back.
 
 ## Restore something
 

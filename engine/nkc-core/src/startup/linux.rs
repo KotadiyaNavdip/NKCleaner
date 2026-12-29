@@ -113,6 +113,35 @@ pub(super) fn switch(_: &Path, id: &str, on: bool) -> Result<(), String> {
     })
 }
 
+fn own_file(home: &Path) -> PathBuf {
+    user_folder(home).join("com.nkcleaner.nkcleaner.desktop")
+}
+
+pub(super) fn own_id(home: &Path) -> String {
+    own_file(home).to_string_lossy().into_owned()
+}
+
+pub(super) fn add_own(home: &Path, exe: &Path) -> Result<(), String> {
+    // These have a meaning in `Exec`, and no usual path has them.
+    let exe = exe
+        .to_str()
+        .filter(|e| !e.contains(['"', '`', '$', '\\', '%']) && !e.contains(char::is_control))
+        .ok_or("the path of NKCleaner has characters that cannot be used here")?;
+    let text = format!(
+        "[Desktop Entry]\nType=Application\nName=NKCleaner\n\
+         Icon=com.nkcleaner.nkcleaner\nExec=\"{exe}\" {}\nTryExec={exe}\n",
+        super::IN_BACKGROUND
+    );
+    let file = own_file(home);
+    std::fs::create_dir_all(file.parent().expect("it is in a folder"))
+        .and_then(|()| std::fs::write(&file, text))
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
+pub(super) fn remove_own(home: &Path) -> Result<(), String> {
+    std::fs::remove_file(own_file(home)).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

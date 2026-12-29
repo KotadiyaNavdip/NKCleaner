@@ -125,6 +125,44 @@ pub(super) fn switch(_: &Path, id: &str, on: bool) -> Result<(), String> {
     launchctl(&[action, &format!("{}/{label}", domain())]).map(drop)
 }
 
+/// launchd remembers switches by label, so tests use one of their own.
+const OWN: &str = if cfg!(test) {
+    "com.nkcleaner.test.login"
+} else {
+    "com.nkcleaner.app.login"
+};
+
+fn own_file(home: &Path) -> PathBuf {
+    home.join(format!("Library/LaunchAgents/{OWN}.plist"))
+}
+
+pub(super) fn own_id(home: &Path) -> String {
+    own_file(home).to_string_lossy().into_owned()
+}
+
+/// launchd reads the file at the next sign-in, so nothing starts now.
+pub(super) fn add_own(home: &Path, exe: &Path) -> Result<(), String> {
+    let exe = exe.to_str().ok_or("the path of NKCleaner is not text")?;
+    let arguments = [exe, super::IN_BACKGROUND].map(Value::from).to_vec();
+    let job = plist::Dictionary::from_iter([
+        ("Label", Value::from(OWN)),
+        ("ProgramArguments", Value::Array(arguments)),
+        ("RunAtLoad", Value::Boolean(true)),
+        // Otherwise macOS slows down everything the app does.
+        ("ProcessType", Value::from("Interactive")),
+    ]);
+    let file = own_file(home);
+    let err = |e: &dyn std::fmt::Display| format!("cannot write {}: {e}", file.display());
+    std::fs::create_dir_all(file.parent().expect("it is in a folder")).map_err(|e| err(&e))?;
+    Value::Dictionary(job)
+        .to_file_xml(&file)
+        .map_err(|e| err(&e))
+}
+
+pub(super) fn remove_own(home: &Path) -> Result<(), String> {
+    std::fs::remove_file(own_file(home)).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

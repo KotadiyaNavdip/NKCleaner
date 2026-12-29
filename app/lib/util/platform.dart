@@ -67,3 +67,10 @@ String volumeLabel(String name, String mountPoint, {bool? macOS}) {
   }
   return name;
 }
+
+/// Where the app's icon is while it runs without a window.
+final String iconPlace = isMacOS
+    ? 'menu bar'
+    : isWindows
+    ? 'notification area of the taskbar'
+    : 'top bar';

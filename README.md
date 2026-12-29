@@ -39,6 +39,10 @@ It also has a few tools:
   battery, heat, graphics, processor, memory, network, disk and the busiest
   processes.
 
+NKCleaner can also stay in the menu bar or the notification area and scan every day
+or week. It tells you what it found and never cleans by itself. This is off until you
+turn it on in Settings.
+
 ## Download
 
 Get the file for your system from the
