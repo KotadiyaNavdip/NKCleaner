@@ -27,6 +27,9 @@ pub struct BaseDirs {
     pub downloads: PathBuf,
     pub desktop: PathBuf,
     pub documents: PathBuf,
+    /// Also look at paths outside these, such as `/var/log`. Not in tests,
+    /// which would find what is on the computer they run on.
+    pub whole_disk: bool,
 }
 
 impl BaseDirs {
@@ -46,6 +49,7 @@ impl BaseDirs {
             downloads,
             desktop,
             documents,
+            whole_disk: true,
         })
     }
 
@@ -59,6 +63,7 @@ impl BaseDirs {
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
             documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
@@ -73,6 +78,7 @@ impl BaseDirs {
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
             documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
@@ -86,6 +92,7 @@ impl BaseDirs {
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
             documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
@@ -126,6 +133,9 @@ impl BaseDirs {
 
     /// Like [`Self::resolve`], and with `files` also single files.
     pub(crate) fn find(&self, template: &str, files: bool) -> Vec<PathBuf> {
+        if is_absolute(template) && !self.whole_disk {
+            return vec![];
+        }
         let (base, rest) = self.split(template);
         let mut found = vec![base];
         for part in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {

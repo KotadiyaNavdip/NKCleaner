@@ -1036,7 +1036,10 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let dir = crate::paths::canonical(t.path()).unwrap();
         let template = dir.to_str().unwrap().replace('\\', "/");
-        assert_eq!(BaseDirs::rooted_at(&dir).resolve(&template), [dir]);
+        let mut base = BaseDirs::rooted_at(&dir);
+        assert!(base.resolve(&template).is_empty(), "not in tests");
+        base.whole_disk = true;
+        assert_eq!(base.resolve(&template), [dir]);
     }
 
     #[test]

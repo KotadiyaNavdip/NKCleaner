@@ -131,7 +131,7 @@ fn full_report(base: &BaseDirs) -> String {
             v.file_system
         ));
     }
-    line(match can_trash(&base.home.join("nkc-doctor")) {
+    line(match can_trash(&base.home) {
         Ok(()) => "\nTrash for the home folder: ok".into(),
         Err(e) => format!("\nTrash for the home folder: {e}"),
     });
