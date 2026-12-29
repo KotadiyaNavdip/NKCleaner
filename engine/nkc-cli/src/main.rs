@@ -6,16 +6,17 @@ use nkc_core::apps::{self, Places};
 use nkc_core::clean::{
     default_audit_log, AuditLog, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome,
 };
+use nkc_core::duplicates::{self, Suspects};
 use nkc_core::explore::{Entry, ExploreOptions, ExploreProgress, Tree};
 use nkc_core::guard::Guard;
-use nkc_core::paths::{wrong_user, BaseDirs};
+use nkc_core::paths::{days_ago, wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
 use nkc_core::trash_can;
 use nkc_core::{BlockReason, Candidate, CandidateKind, Risk};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 #[derive(Parser)]
@@ -71,6 +72,13 @@ enum Cmd {
     Disk {
         /// Folder to measure (default: your home folder).
         path: Option<PathBuf>,
+        /// Of the largest files, only those not changed for this many days.
+        #[arg(long, value_name = "DAYS")]
+        older_than: Option<u32>,
+        /// Also look for files with the same contents. Reads them, so it takes
+        /// longer. Leaves out projects, hidden folders and app data.
+        #[arg(long)]
+        duplicates: bool,
         /// Print as JSON.
         #[arg(long)]
         json: bool,
@@ -249,7 +257,12 @@ fn main() -> Result<()> {
                 ),
             }
         }
-        Cmd::Disk { path, json } => disk(path, json)?,
+        Cmd::Disk {
+            path,
+            older_than,
+            duplicates,
+            json,
+        } => disk(path, older_than, duplicates, json)?,
         Cmd::Trash { empty, yes } => trash(empty, yes)?,
         Cmd::Apps { id: None, .. } => list_apps()?,
         Cmd::Apps {
@@ -415,7 +428,12 @@ fn trash(empty: bool, yes: bool) -> Result<()> {
     Ok(())
 }
 
-fn disk(path: Option<PathBuf>, json: bool) -> Result<()> {
+fn disk(
+    path: Option<PathBuf>,
+    older_than: Option<u32>,
+    with_duplicates: bool,
+    json: bool,
+) -> Result<()> {
     let home = dirs_home()?;
     let root = path.unwrap_or_else(|| home.clone());
     let progress = |p: ExploreProgress| {
@@ -433,9 +451,16 @@ fn disk(path: Option<PathBuf>, json: bool) -> Result<()> {
     .map_err(anyhow::Error::msg)?
     .context("cancelled")?;
     let top = tree.folder(tree.root()).context("cannot open the folder")?;
-    let largest = tree.largest(10);
+    let largest = tree.largest(10, older_than.map(days_ago));
+    let duplicates = match with_duplicates {
+        true => Some(find_duplicates(&tree, &home, !json)?),
+        false => None,
+    };
     if json {
-        let out = serde_json::json!({ "folder": top, "largest_files": largest });
+        let mut out = serde_json::json!({ "folder": top, "largest_files": largest });
+        if let Some(d) = &duplicates {
+            out["duplicates"] = serde_json::to_value(d)?;
+        }
         println!("{}", serde_json::to_string_pretty(&out)?);
         return Ok(());
     }
@@ -463,12 +488,45 @@ fn disk(path: Option<PathBuf>, json: bool) -> Result<()> {
         );
     }
     if !largest.is_empty() {
-        println!("\nLARGEST FILES");
+        match older_than {
+            Some(days) => println!("\nLARGEST FILES not changed for {days} days"),
+            None => println!("\nLARGEST FILES"),
+        }
         for e in &largest {
             println!("{:>9}  {}", size(e), short(&e.path, &home));
         }
     }
+    if let Some(groups) = &duplicates {
+        let gain = groups.iter().map(|g| g.gain).sum();
+        println!("\nDUPLICATES: {} can be freed", human(gain));
+        for g in groups {
+            println!("{:>9}  {} copies", human(g.gain), g.copies.len());
+            for c in &g.copies {
+                println!("{:>9}    {}", "", short(&c.path, &home));
+            }
+        }
+    }
     Ok(())
+}
+
+fn find_duplicates(tree: &Tree, home: &Path, progress: bool) -> Result<Vec<duplicates::Group>> {
+    let protected = Settings::load(&settings_file(home))?.protected;
+    let guard = Guard::new(home).with_protected(&protected);
+    let rules = RuleSet::with_user_rules(&rules_dir(home))?;
+    let show = |p: duplicates::Progress| {
+        if progress && p.total > 0 {
+            eprint!(
+                "\r\x1b[2KComparing… {} of {}",
+                human(p.done),
+                human(p.total)
+            );
+            let _ = std::io::stderr().flush();
+        }
+    };
+    let found = Suspects::of(tree)
+        .compare(&rules, &guard, &AtomicBool::new(false), &show)
+        .context("cancelled")?;
+    Ok(found.groups(tree, &guard))
 }
 
 fn dirs_home() -> Result<PathBuf> {

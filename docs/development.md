@@ -89,6 +89,12 @@ Trash, never deleted for good. The guard's `check_any` also refuses a folder tha
 holds a protected one. Without Full Disk Access, it leaves out folders that make
 macOS ask the user a question each.
 
+`duplicates.rs` compares files of that tree: first by length, then by a SHA-256 of
+both ends, then of the whole file. It counts only the user's own files, because a
+copy in a project or a cache can go away with the next cleanup and must not be the
+one that is left. `Found::trash` refuses a file unless another copy, not in the
+same request, still has the length and date it had when it was compared.
+
 The Apps page (`apps/`) does not use the rules either. It finds an app's data by
 its exact ID or exact name, never by similar names, and looks everything up again
 before it removes anything. An app counts as removed only when the system no
@@ -121,6 +127,7 @@ cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
 cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
 cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # installer files
 cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up space; view only
+cargo run --release -p nkc-cli -- disk --older-than 365 --duplicates   # old large files, equal files
 cargo run --release -p nkc-cli -- trash                     # what is in it; --empty --yes empties it
 cargo run --release -p nkc-cli -- apps                      # with an ID: what removing it means
 cargo run --release -p nkc-cli -- volumes
@@ -272,7 +279,9 @@ cd app && flutter test integration_test -d macos           # app + real Rust eng
 ```
 
 The integration test removes a fixture `build/` folder in a temp directory and
-writes one entry to the real audit log.
+writes one entry to the real audit log. Keep the screen on and the app window
+visible while it runs: macOS stops drawing a window nobody can see, and the test
+then waits forever.
 
 ## Screenshots
 

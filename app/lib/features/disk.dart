@@ -8,6 +8,8 @@ import '../theme/onyx.dart';
 import '../util/format.dart';
 import '../util/platform.dart';
 import '../widgets/common.dart';
+import 'disk_map.dart';
+import 'duplicates.dart';
 
 /// What takes up space in any folder. These are the user's own files, so
 /// nothing is suggested, and they only ever go to the Trash.
@@ -118,7 +120,8 @@ class DiskPage extends StatelessWidget {
     final items = disk.items;
     // Bars compare the items with each other, so the largest fills its bar.
     final most = items.fold(1, (a, i) => i.bytes > a ? i.bytes : a);
-    final small = disk.showLargest ? 0 : folder.smallCount;
+    final inFolder = disk.view == DiskView.folders;
+    final small = inFolder ? folder.smallCount : 0;
     return Column(
       children: [
         Padding(
@@ -126,67 +129,139 @@ class DiskPage extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: disk.showLargest
-                    ? const Text(
-                        'The 100 largest files, in every folder',
-                        style: TextStyle(color: Onyx.textMuted),
-                      )
-                    : _Breadcrumbs(disk: disk, home: state.home),
+                child: switch (disk.view) {
+                  DiskView.folders => _Breadcrumbs(
+                    disk: disk,
+                    home: state.home,
+                  ),
+                  DiskView.largest => const Text(
+                    'The 100 largest files, in every folder',
+                    style: TextStyle(color: Onyx.textMuted),
+                  ),
+                  DiskView.duplicates => Text(
+                    disk.duplicates == null || disk.comparing
+                        ? 'Files with the same contents'
+                        : 'Up to ${formatBytes(disk.duplicates!.fold(0, (a, g) => a + g.gain))} to free',
+                    style: const TextStyle(color: Onyx.textMuted),
+                  ),
+                },
               ),
               const SizedBox(width: 12),
-              SegmentedButton<bool>(
+              if (inFolder) ...[
+                IconButton(
+                  tooltip: disk.asMap ? 'Show as list' : 'Show as map',
+                  onPressed: () => disk.showMap(!disk.asMap),
+                  icon: Icon(
+                    disk.asMap ? Icons.view_list_outlined : Icons.grid_view,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              SegmentedButton<DiskView>(
                 showSelectedIcon: false,
                 segments: const [
-                  ButtonSegment(value: false, label: Text('Folders')),
-                  ButtonSegment(value: true, label: Text('Largest files')),
+                  ButtonSegment(
+                    value: DiskView.folders,
+                    label: Text('Folders'),
+                  ),
+                  ButtonSegment(
+                    value: DiskView.largest,
+                    label: Text('Largest files'),
+                  ),
+                  ButtonSegment(
+                    value: DiskView.duplicates,
+                    label: Text('Duplicates'),
+                  ),
                 ],
-                selected: {disk.showLargest},
-                onSelectionChanged: (v) =>
-                    v.first ? disk.openLargest() : disk.open(folder.path),
+                selected: {disk.view},
+                onSelectionChanged: disk.removing
+                    ? null
+                    : (v) => switch (v.first) {
+                        DiskView.folders => disk.open(folder.path),
+                        DiskView.largest => disk.openLargest(),
+                        DiskView.duplicates => disk.openDuplicates(),
+                      },
               ),
             ],
           ),
         ),
-        if (folder.partial && !disk.showLargest)
+        if (disk.view == DiskView.largest)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 0, 32, 12),
+            child: Row(
+              children: [
+                for (final (days, label) in const [
+                  (0, 'All'),
+                  (180, 'Not changed for 6 months'),
+                  (365, '1 year'),
+                  (730, '2 years'),
+                ]) ...[
+                  Pill(
+                    label: label,
+                    selected: disk.olderThanDays == days,
+                    onTap: () => disk.openLargest(olderThan: days),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+        if (folder.partial && inFolder)
           _Notice(
             'Some folders here could not be measured, so they take up more '
             'than shown.'
             '${isMacOS && !state.fullDiskAccess ? ' Full Disk Access lets NKCleaner measure them.' : ''}',
           ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
-            child: OnyxCard(
-              padding: EdgeInsets.zero,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                itemCount: items.length + (small > 0 || items.isEmpty ? 1 : 0),
-                separatorBuilder: (_, _) =>
-                    const Divider(indent: 16, endIndent: 16),
-                itemBuilder: (context, i) => i < items.length
-                    ? _ItemRow(
-                        item: items[i],
-                        fraction: items[i].bytes / most,
-                        disk: disk,
-                        home: state.home,
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
+        if (disk.view == DiskView.duplicates)
+          Expanded(
+            child: DuplicatesView(disk: disk, home: state.home),
+          )
+        else if (inFolder && disk.asMap)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+              child: DiskMap(disk: disk, folder: folder),
+            ),
+          )
+        else
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+              child: OnyxCard(
+                padding: EdgeInsets.zero,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount:
+                      items.length + (small > 0 || items.isEmpty ? 1 : 0),
+                  separatorBuilder: (_, _) =>
+                      const Divider(indent: 16, endIndent: 16),
+                  itemBuilder: (context, i) => i < items.length
+                      ? _ItemRow(
+                          item: items[i],
+                          fraction: items[i].bytes / most,
+                          disk: disk,
+                          home: state.home,
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          child: Text(
+                            small > 0
+                                ? '${formatCount(small)} smaller items · '
+                                      '${formatBytes(folder.smallBytes)}'
+                                : inFolder || disk.olderThanDays == 0
+                                ? 'Nothing here'
+                                : 'Nothing that old',
+                            style: const TextStyle(color: Onyx.textMuted),
+                          ),
                         ),
-                        child: Text(
-                          small > 0
-                              ? '${formatCount(small)} smaller items · '
-                                    '${formatBytes(folder.smallBytes)}'
-                              : 'Nothing here',
-                          style: const TextStyle(color: Onyx.textMuted),
-                        ),
-                      ),
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -227,7 +302,7 @@ class DiskPage extends StatelessWidget {
     BuildContext context,
     AppState state,
     DiskExplorer disk,
-    List<DiskItem> items,
+    List<({String path, int bytes})> items,
     int bytes,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -261,7 +336,7 @@ class DiskPage extends StatelessWidget {
                 ),
               const SizedBox(height: 10),
               Text(
-                'These are your own files, and no tool will make them again. '
+                '${disk.view == DiskView.duplicates ? 'Another copy of each of these files stays. ' : 'These are your own files, and no tool will make them again. '}'
                 'You can restore them from the $trashName until you empty it.',
                 style: const TextStyle(color: Onyx.textMuted, height: 1.4),
               ),
@@ -390,7 +465,7 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final opens = item.kind == DiskKind.folder && item.measured;
     final note = [
-      if (disk.showLargest) shortPath(parentPath(item.path), home),
+      if (disk.view == DiskView.largest) shortPath(parentPath(item.path), home),
       if (!item.measured)
         'Not measured'
       else if (item.kind != DiskKind.file)

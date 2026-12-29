@@ -401,6 +401,12 @@ impl Guard {
         &self.home
     }
 
+    /// One of the standard folders, such as Documents, that is never removable
+    /// itself.
+    pub(crate) fn is_standard_folder(&self, dir: &Path) -> bool {
+        self.exact.iter().any(|e| same_path(e, dir))
+    }
+
     /// Check that `path` may be removed. `root`, if given, is the folder the
     /// path must stay inside (the project root or the cache rule's folder).
     /// Returns the canonical path on success.

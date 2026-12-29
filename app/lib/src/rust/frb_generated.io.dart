@@ -35,6 +35,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DuplicateProgress>
+  dco_decode_StreamSink_duplicate_progress_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<ScanUpdate> dco_decode_StreamSink_scan_update_Sse(dynamic raw);
 
   @protected
@@ -82,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ToolUsageItem dco_decode_box_autoadd_tool_usage_item(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   CandidateItem dco_decode_candidate_item(dynamic raw);
 
   @protected
@@ -107,6 +114,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiskProgress dco_decode_disk_progress(dynamic raw);
+
+  @protected
+  DuplicateFile dco_decode_duplicate_file(dynamic raw);
+
+  @protected
+  DuplicateGroup dco_decode_duplicate_group(dynamic raw);
+
+  @protected
+  DuplicateProgress dco_decode_duplicate_progress(dynamic raw);
 
   @protected
   EmptiedTrash dco_decode_emptied_trash(dynamic raw);
@@ -142,6 +158,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DiskItem> dco_decode_list_disk_item(dynamic raw);
 
   @protected
+  List<DuplicateFile> dco_decode_list_duplicate_file(dynamic raw);
+
+  @protected
+  List<DuplicateGroup> dco_decode_list_duplicate_group(dynamic raw);
+
+  @protected
   List<HistoryEntry> dco_decode_list_history_entry(dynamic raw);
 
   @protected
@@ -164,6 +186,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
   ProcessItem dco_decode_process_item(dynamic raw);
@@ -216,6 +241,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<DiskProgress> sse_decode_StreamSink_disk_progress_Sse(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RustStreamSink<DuplicateProgress>
+  sse_decode_StreamSink_duplicate_progress_Sse(SseDeserializer deserializer);
 
   @protected
   RustStreamSink<ScanUpdate> sse_decode_StreamSink_scan_update_Sse(
@@ -273,6 +302,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   CandidateItem sse_decode_candidate_item(SseDeserializer deserializer);
 
   @protected
@@ -298,6 +330,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiskProgress sse_decode_disk_progress(SseDeserializer deserializer);
+
+  @protected
+  DuplicateFile sse_decode_duplicate_file(SseDeserializer deserializer);
+
+  @protected
+  DuplicateGroup sse_decode_duplicate_group(SseDeserializer deserializer);
+
+  @protected
+  DuplicateProgress sse_decode_duplicate_progress(SseDeserializer deserializer);
 
   @protected
   EmptiedTrash sse_decode_emptied_trash(SseDeserializer deserializer);
@@ -335,6 +376,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DiskItem> sse_decode_list_disk_item(SseDeserializer deserializer);
 
   @protected
+  List<DuplicateFile> sse_decode_list_duplicate_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DuplicateGroup> sse_decode_list_duplicate_group(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<HistoryEntry> sse_decode_list_history_entry(
     SseDeserializer deserializer,
   );
@@ -361,6 +412,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   ProcessItem sse_decode_process_item(SseDeserializer deserializer);
@@ -416,6 +470,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_disk_progress_Sse(
     RustStreamSink<DiskProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_duplicate_progress_Sse(
+    RustStreamSink<DuplicateProgress> self,
     SseSerializer serializer,
   );
 
@@ -495,6 +555,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_candidate_item(CandidateItem self, SseSerializer serializer);
 
   @protected
@@ -523,6 +586,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_disk_progress(DiskProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_duplicate_file(DuplicateFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_duplicate_group(
+    DuplicateGroup self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_duplicate_progress(
+    DuplicateProgress self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_emptied_trash(EmptiedTrash self, SseSerializer serializer);
@@ -562,6 +640,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_disk_item(List<DiskItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_duplicate_file(
+    List<DuplicateFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_duplicate_group(
+    List<DuplicateGroup> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_history_entry(
@@ -604,6 +694,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PlatformInt64? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_process_item(ProcessItem self, SseSerializer serializer);

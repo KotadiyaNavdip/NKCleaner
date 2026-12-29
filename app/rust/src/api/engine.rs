@@ -8,9 +8,10 @@ use flutter_rust_bridge::frb;
 use nkc_core::apps;
 use nkc_core::clean::{
     default_audit_log, AuditLog, CleanEvent, CleanItem, CleanMode, CleanOptions, Cleaner, Outcome};
+use nkc_core::duplicates::{Found, Suspects};
 use nkc_core::explore::{Entry, EntryKind, ExploreOptions, Tree};
 use nkc_core::guard::Guard;
-use nkc_core::paths::{wrong_user, BaseDirs};
+use nkc_core::paths::{days_ago, wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
@@ -669,7 +670,11 @@ pub fn measure_disk(root: String, sink: StreamSink<DiskProgress>) -> anyhow::Res
             bytes: tree.bytes() as i64,
             root: Some(s(tree.root())),
         };
-        *TREE.lock().unwrap() = Some(tree);
+        cancel_duplicates();
+        let mut current = TREE.lock().unwrap();
+        *FOUND.lock().unwrap() = Found::default();
+        *current = Some(tree);
+        drop(current);
         let _ = sink.add(done);
     }
     Ok(())
@@ -696,12 +701,17 @@ pub fn disk_folder(path: String) -> anyhow::Result<Option<DiskFolder>> {
     }))
 }
 
-/// The largest files anywhere in the last measured tree.
-pub fn largest_files(limit: u32) -> anyhow::Result<Vec<DiskItem>> {
+/// The largest files anywhere in the last measured tree, or only those not
+/// changed for some days.
+pub fn largest_files(limit: u32, older_than_days: Option<u32>) -> anyhow::Result<Vec<DiskItem>> {
     let guard = guard(&base()?.home)?;
     let tree = TREE.lock().unwrap();
     let Some(tree) = tree.as_ref() else { return Ok(vec![]) };
-    Ok(tree.largest(limit as usize).into_iter().map(|e| disk_item(e, tree, &guard)).collect())
+    Ok(tree
+        .largest(limit as usize, older_than_days.map(days_ago))
+        .into_iter()
+        .map(|e| disk_item(e, tree, &guard))
+        .collect())
 }
 
 /// Move items of the last measured tree to the Trash. Never deletes for good.
@@ -714,6 +724,105 @@ pub fn trash_disk_items(paths: Vec<String>) -> anyhow::Result<Vec<CleanResultIte
         .iter()
         .map(|p| result_item(tree.trash(Path::new(p), &guard, &mut log)))
         .collect())
+}
+
+/// Files with the same contents.
+pub struct DuplicateGroup {
+    /// Size of each file.
+    pub size: i64,
+    /// The most that can be freed while one copy stays.
+    pub gain: i64,
+    pub copies: Vec<DuplicateFile>,
+}
+
+pub struct DuplicateFile {
+    pub path: String,
+    pub modified: Option<i64>,
+    /// Space that comes back without it.
+    pub frees: i64,
+    /// Why it can't be moved to the Trash, if so.
+    pub locked: Option<String>,
+}
+
+pub struct DuplicateProgress {
+    /// Bytes compared so far, out of `total`. That is 0 until it is known.
+    pub done: i64,
+    pub total: i64,
+    /// The result is ready.
+    pub finished: bool,
+}
+
+/// Duplicates in the last measured folder. Locked after [`TREE`] where both are.
+static FOUND: LazyLock<Mutex<Found>> = LazyLock::new(Mutex::default);
+static DUPLICATES_CANCEL: LazyLock<Mutex<Arc<AtomicBool>>> = LazyLock::new(Mutex::default);
+
+/// Compare the files of the last measured folder. Reads them, but changes
+/// nothing. Ends without `finished` if cancelled.
+pub fn find_duplicates(sink: StreamSink<DuplicateProgress>) -> anyhow::Result<()> {
+    let guard = guard(&base()?.home)?;
+    let rules = rules()?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    std::mem::replace(&mut *DUPLICATES_CANCEL.lock().unwrap(), cancel.clone())
+        .store(true, Ordering::Relaxed);
+    let suspects = match TREE.lock().unwrap().as_ref() {
+        Some(tree) => Suspects::of(tree),
+        None => anyhow::bail!("measure a folder first"),
+    };
+    let progress = |done, total, finished| {
+        let _ = sink.add(DuplicateProgress { done: done as i64, total: total as i64, finished });
+    };
+    let found = suspects.compare(&rules, &guard, &cancel, &|p| progress(p.done, p.total, false));
+    let Some(found) = found else { return Ok(()) };
+    // Measuring again clears the result under this lock, and cancels first.
+    let tree = TREE.lock().unwrap();
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    *FOUND.lock().unwrap() = found;
+    drop(tree);
+    progress(0, 0, true);
+    Ok(())
+}
+
+#[frb(sync)]
+pub fn cancel_duplicates() {
+    DUPLICATES_CANCEL.lock().unwrap().store(true, Ordering::Relaxed);
+}
+
+/// What [`find_duplicates`] found and is still there, most to gain first.
+pub fn duplicate_groups() -> anyhow::Result<Vec<DuplicateGroup>> {
+    let guard = guard(&base()?.home)?;
+    let tree = TREE.lock().unwrap();
+    let Some(tree) = tree.as_ref() else { return Ok(vec![]) };
+    let groups = FOUND.lock().unwrap().groups(tree, &guard);
+    Ok(groups
+        .into_iter()
+        .map(|g| DuplicateGroup {
+            size: g.len as i64,
+            gain: g.gain as i64,
+            copies: g
+                .copies
+                .into_iter()
+                .map(|c| DuplicateFile {
+                    path: s(&c.path),
+                    modified: c.modified,
+                    frees: c.frees as i64,
+                    locked: c.locked,
+                })
+                .collect(),
+        })
+        .collect())
+}
+
+/// Move copies to the Trash. One copy of each file always stays.
+pub fn trash_duplicates(paths: Vec<String>) -> anyhow::Result<Vec<CleanResultItem>> {
+    let guard = guard(&base()?.home)?;
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let mut tree = TREE.lock().unwrap();
+    let tree = tree.as_mut().ok_or_else(|| anyhow::anyhow!("measure a folder first"))?;
+    let mut log = AuditLog::open(default_audit_log().as_deref());
+    let found = FOUND.lock().unwrap();
+    Ok(found.trash(&paths, tree, &guard, &mut log).into_iter().map(result_item).collect())
 }
 
 fn disk_item(e: Entry, tree: &Tree, guard: &Guard) -> DiskItem {

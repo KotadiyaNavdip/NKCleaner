@@ -256,7 +256,7 @@ class _FullDiskAccessBanner extends StatelessWidget {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Without it, macOS hides some folders and the scan may miss caches. NKCleaner never reads file contents.',
+                  'Without it, macOS hides some folders and the scan may miss caches. NKCleaner measures files, and compares what is in them only when you look for duplicates.',
                   style: TextStyle(fontSize: 12.5, color: Onyx.textMuted),
                 ),
               ],

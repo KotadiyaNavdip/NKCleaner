@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1112936540;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1317745692;
 
 // Section: executor
 
@@ -140,6 +140,37 @@ fn wire__crate__api__engine__cancel_clean_impl(
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>({
                     crate::api::engine::cancel_clean();
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__engine__cancel_duplicates_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cancel_duplicates",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::engine::cancel_duplicates();
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -347,6 +378,40 @@ fn wire__crate__api__engine__disk_folder_impl(
         },
     )
 }
+fn wire__crate__api__engine__duplicate_groups_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "duplicate_groups",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::duplicate_groups()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__empty_trash_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -374,6 +439,44 @@ fn wire__crate__api__engine__empty_trash_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::engine::empty_trash()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__find_duplicates_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "find_duplicates",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sink = <StreamSink<
+                crate::api::engine::DuplicateProgress,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::find_duplicates(api_sink)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -563,11 +666,13 @@ fn wire__crate__api__engine__largest_files_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_limit = <u32>::sse_decode(&mut deserializer);
+            let api_older_than_days = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::engine::largest_files(api_limit)?;
+                        let output_ok =
+                            crate::api::engine::largest_files(api_limit, api_older_than_days)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -881,6 +986,41 @@ fn wire__crate__api__engine__trash_disk_items_impl(
         },
     )
 }
+fn wire__crate__api__engine__trash_duplicates_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "trash_duplicates",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::trash_duplicates(api_paths)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__trash_state_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1047,6 +1187,19 @@ impl SseDecode
 
 impl SseDecode
     for StreamSink<crate::api::engine::DiskProgress, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<
+        crate::api::engine::DuplicateProgress,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1352,6 +1505,50 @@ impl SseDecode for crate::api::engine::DiskProgress {
     }
 }
 
+impl SseDecode for crate::api::engine::DuplicateFile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_modified = <Option<i64>>::sse_decode(deserializer);
+        let mut var_frees = <i64>::sse_decode(deserializer);
+        let mut var_locked = <Option<String>>::sse_decode(deserializer);
+        return crate::api::engine::DuplicateFile {
+            path: var_path,
+            modified: var_modified,
+            frees: var_frees,
+            locked: var_locked,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::DuplicateGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_size = <i64>::sse_decode(deserializer);
+        let mut var_gain = <i64>::sse_decode(deserializer);
+        let mut var_copies = <Vec<crate::api::engine::DuplicateFile>>::sse_decode(deserializer);
+        return crate::api::engine::DuplicateGroup {
+            size: var_size,
+            gain: var_gain,
+            copies: var_copies,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::DuplicateProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_done = <i64>::sse_decode(deserializer);
+        let mut var_total = <i64>::sse_decode(deserializer);
+        let mut var_finished = <bool>::sse_decode(deserializer);
+        return crate::api::engine::DuplicateProgress {
+            done: var_done,
+            total: var_total,
+            finished: var_finished,
+        };
+    }
+}
+
 impl SseDecode for crate::api::engine::EmptiedTrash {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1485,6 +1682,34 @@ impl SseDecode for Vec<crate::api::engine::DiskItem> {
     }
 }
 
+impl SseDecode for Vec<crate::api::engine::DuplicateFile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::engine::DuplicateFile>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::engine::DuplicateGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::engine::DuplicateGroup>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::engine::HistoryEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1572,6 +1797,17 @@ impl SseDecode for Option<i64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u32>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1835,27 +2071,30 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         1 => wire__crate__api__engine__app_plan_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__engine__apps_to_quit_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__engine__clean_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__engine__disk_folder_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__engine__empty_trash_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__engine__history_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__engine__installed_apps_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__engine__largest_files_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__engine__measure_disk_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__engine__open_full_disk_access_settings_impl(
+        7 => wire__crate__api__engine__clean_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__engine__disk_folder_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__engine__duplicate_groups_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__engine__empty_trash_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__engine__find_duplicates_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__engine__history_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__engine__installed_apps_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__engine__largest_files_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__engine__measure_disk_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__engine__open_full_disk_access_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__engine__reveal_path_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__engine__start_scan_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__engine__trash_disk_items_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__engine__trash_state_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__engine__uninstall_app_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__engine__volumes_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__engine__watch_status_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__engine__reveal_path_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__engine__start_scan_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__engine__trash_disk_items_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__engine__trash_duplicates_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__engine__trash_state_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__engine__uninstall_app_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__engine__volumes_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__engine__watch_status_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1869,16 +2108,17 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         3 => wire__crate__api__engine__cancel_clean_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__engine__cancel_measure_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__engine__cancel_scan_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__engine__config_problem_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__engine__default_scan_options_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__engine__has_full_disk_access_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__engine__home_dir_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__engine__load_settings_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__engine__save_settings_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__engine__stop_status_impl(ptr, rust_vec_len, data_len),
-        24 => {
+        4 => wire__crate__api__engine__cancel_duplicates_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__engine__cancel_measure_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__engine__cancel_scan_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__engine__config_problem_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__engine__default_scan_options_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__engine__has_full_disk_access_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__engine__home_dir_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__engine__load_settings_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__engine__save_settings_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__engine__stop_status_impl(ptr, rust_vec_len, data_len),
+        27 => {
             wire__crate__api__engine__stop_waiting_for_uninstaller_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -2196,6 +2436,73 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DiskProgress>
     for crate::api::engine::DiskProgress
 {
     fn into_into_dart(self) -> crate::api::engine::DiskProgress {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DuplicateFile {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.modified.into_into_dart().into_dart(),
+            self.frees.into_into_dart().into_dart(),
+            self.locked.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::DuplicateFile
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DuplicateFile>
+    for crate::api::engine::DuplicateFile
+{
+    fn into_into_dart(self) -> crate::api::engine::DuplicateFile {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DuplicateGroup {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.size.into_into_dart().into_dart(),
+            self.gain.into_into_dart().into_dart(),
+            self.copies.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::DuplicateGroup
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DuplicateGroup>
+    for crate::api::engine::DuplicateGroup
+{
+    fn into_into_dart(self) -> crate::api::engine::DuplicateGroup {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::DuplicateProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.done.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+            self.finished.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::DuplicateProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::DuplicateProgress>
+    for crate::api::engine::DuplicateProgress
+{
+    fn into_into_dart(self) -> crate::api::engine::DuplicateProgress {
         self
     }
 }
@@ -2559,6 +2866,18 @@ impl SseEncode
 }
 
 impl SseEncode
+    for StreamSink<
+        crate::api::engine::DuplicateProgress,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
     for StreamSink<crate::api::engine::ScanUpdate, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -2784,6 +3103,34 @@ impl SseEncode for crate::api::engine::DiskProgress {
     }
 }
 
+impl SseEncode for crate::api::engine::DuplicateFile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <Option<i64>>::sse_encode(self.modified, serializer);
+        <i64>::sse_encode(self.frees, serializer);
+        <Option<String>>::sse_encode(self.locked, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::DuplicateGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.size, serializer);
+        <i64>::sse_encode(self.gain, serializer);
+        <Vec<crate::api::engine::DuplicateFile>>::sse_encode(self.copies, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::DuplicateProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.done, serializer);
+        <i64>::sse_encode(self.total, serializer);
+        <bool>::sse_encode(self.finished, serializer);
+    }
+}
+
 impl SseEncode for crate::api::engine::EmptiedTrash {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2895,6 +3242,26 @@ impl SseEncode for Vec<crate::api::engine::DiskItem> {
     }
 }
 
+impl SseEncode for Vec<crate::api::engine::DuplicateFile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::engine::DuplicateFile>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::engine::DuplicateGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::engine::DuplicateGroup>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::engine::HistoryEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2971,6 +3338,16 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u32>::sse_encode(value, serializer);
         }
     }
 }

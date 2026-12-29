@@ -213,13 +213,8 @@ pub(crate) fn file_usage(entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> F
 
     let mut id = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: `handle` is open and `id` is a valid out-pointer.
-    let link = (unsafe { GetFileInformationByHandle(handle, &mut id) } != 0).then(|| {
-        let index = (u64::from(id.nFileIndexHigh) << 32) | u64::from(id.nFileIndexLow);
-        (
-            (u64::from(id.dwVolumeSerialNumber), index),
-            u64::from(std_info.NumberOfLinks),
-        )
-    });
+    let link = (unsafe { GetFileInformationByHandle(handle, &mut id) } != 0)
+        .then(|| (key_of(&id), u64::from(std_info.NumberOfLinks)));
     FileUsage { physical, link }
 }
 
@@ -229,6 +224,82 @@ pub(crate) fn file_usage(_entry: &std::fs::DirEntry, md: &std::fs::Metadata) -> 
         physical: md.len(),
         link: None,
     }
+}
+
+/// Which file on which disk this is. The same for two names of one file.
+#[cfg(unix)]
+pub(crate) fn file_key(file: &std::fs::File) -> Option<InodeKey> {
+    use std::os::unix::fs::MetadataExt;
+    let md = file.metadata().ok()?;
+    Some((md.dev(), md.ino()))
+}
+
+#[cfg(windows)]
+pub(crate) fn file_key(file: &std::fs::File) -> Option<InodeKey> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+    let mut id = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the handle is open and `id` is a valid out-pointer.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut id) };
+    (ok != 0).then(|| key_of(&id))
+}
+
+#[cfg(windows)]
+fn key_of(id: &windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION) -> InodeKey {
+    let index = (u64::from(id.nFileIndexHigh) << 32) | u64::from(id.nFileIndexLow);
+    (u64::from(id.dwVolumeSerialNumber), index)
+}
+
+/// Bytes that go away with this file. On macOS a copy made by Finder shares its
+/// space with the original until one of them changes. `None` if not known.
+#[cfg(target_os = "macos")]
+pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: all-zero is a valid value for this plain C struct.
+    let mut ask: libc::attrlist = unsafe { std::mem::zeroed() };
+    ask.bitmapcount = libc::ATTR_BIT_MAP_COUNT;
+    ask.forkattr = libc::ATTR_CMNEXT_PRIVATESIZE;
+    // The answer: its own length (4 bytes), then the size (8 bytes).
+    let mut answer = [0u8; 12];
+    // SAFETY: `c_path` ends with a NUL, and `answer` has the length passed.
+    let failed = unsafe {
+        libc::getattrlist(
+            c_path.as_ptr(),
+            (&raw mut ask).cast(),
+            answer.as_mut_ptr().cast(),
+            answer.len(),
+            libc::FSOPT_NOFOLLOW | libc::FSOPT_ATTR_CMN_EXTENDED,
+        )
+    };
+    let len = u32::from_ne_bytes(answer[..4].try_into().ok()?);
+    let size = i64::from_ne_bytes(answer[4..].try_into().ok()?);
+    (failed == 0 && len as usize == answer.len()).then(|| size.max(0) as u64)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn private_bytes(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// Would reading this file fetch it from the cloud first?
+pub(crate) fn is_in_cloud(md: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+            FILE_ATTRIBUTE_RECALL_ON_OPEN,
+        };
+        let remote = FILE_ATTRIBUTE_OFFLINE
+            | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN;
+        md.file_attributes() & remote != 0
+    }
+    #[cfg(not(windows))]
+    crate::explore::is_only_in_cloud(md)
 }
 
 #[cfg(unix)]
