@@ -136,6 +136,21 @@ Stream<SystemStatus> watchStatus() =>
 
 void stopStatus() => RustLib.instance.api.crateApiEngineStopStatus();
 
+/// What starts by itself: the user's own items first, then those of all users.
+Future<List<StartupItem>> startupItems() =>
+    RustLib.instance.api.crateApiEngineStartupItems();
+
+/// Switch one of the user's own items on or off, from the next sign-in.
+Future<void> switchStartupItem({required String id, required bool enabled}) =>
+    RustLib.instance.api.crateApiEngineSwitchStartupItem(
+      id: id,
+      enabled: enabled,
+    );
+
+/// Open the system's own page for startup items (macOS and Windows).
+void openStartupSettings() =>
+    RustLib.instance.api.crateApiEngineOpenStartupSettings();
+
 /// Most recent cleanup actions, newest first.
 Future<List<HistoryEntry>> history({required int limit}) =>
     RustLib.instance.api.crateApiEngineHistory(limit: limit);
@@ -301,6 +316,45 @@ class AppPlan {
           leftInPlace == other.leftInPlace &&
           otherCopy == other.otherCopy &&
           brewCommand == other.brewCommand;
+}
+
+class BatteryStatus {
+  final double percent;
+  final bool charging;
+
+  /// How much it holds, in percent of what it held when new.
+  final double? health;
+  final PlatformInt64? cycles;
+
+  /// Until it is empty, while it is in use.
+  final PlatformInt64? secondsLeft;
+
+  const BatteryStatus({
+    required this.percent,
+    required this.charging,
+    this.health,
+    this.cycles,
+    this.secondsLeft,
+  });
+
+  @override
+  int get hashCode =>
+      percent.hashCode ^
+      charging.hashCode ^
+      health.hashCode ^
+      cycles.hashCode ^
+      secondsLeft.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BatteryStatus &&
+          runtimeType == other.runtimeType &&
+          percent == other.percent &&
+          charging == other.charging &&
+          health == other.health &&
+          cycles == other.cycles &&
+          secondsLeft == other.secondsLeft;
 }
 
 class CandidateItem {
@@ -696,6 +750,56 @@ class EmptiedTrash {
           problem == other.problem;
 }
 
+class GraphicsStatus {
+  final String name;
+  final double? usage;
+  final PlatformInt64? memoryUsed;
+  final PlatformInt64? memoryTotal;
+
+  const GraphicsStatus({
+    required this.name,
+    this.usage,
+    this.memoryUsed,
+    this.memoryTotal,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      usage.hashCode ^
+      memoryUsed.hashCode ^
+      memoryTotal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GraphicsStatus &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          usage == other.usage &&
+          memoryUsed == other.memoryUsed &&
+          memoryTotal == other.memoryTotal;
+}
+
+/// Something to look at, most points first.
+class HealthFinding {
+  final String text;
+  final PlatformInt64 points;
+
+  const HealthFinding({required this.text, required this.points});
+
+  @override
+  int get hashCode => text.hashCode ^ points.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HealthFinding &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          points == other.points;
+}
+
 class HistoryEntry {
   final PlatformInt64 timestamp;
   final String path;
@@ -942,6 +1046,62 @@ sealed class ScanUpdate with _$ScanUpdate {
   const factory ScanUpdate.done(ScanSummary field0) = ScanUpdate_Done;
 }
 
+enum StartsWhen {
+  signIn,
+  schedule,
+
+  /// When something asks for it.
+  needed,
+}
+
+/// A program that starts by itself.
+class StartupItem {
+  final String id;
+  final String name;
+  final String? program;
+  final StartsWhen when;
+  final bool enabled;
+
+  /// The program is not there any more.
+  final bool missing;
+
+  /// Why it can't be switched here, if so.
+  final String? locked;
+
+  const StartupItem({
+    required this.id,
+    required this.name,
+    this.program,
+    required this.when,
+    required this.enabled,
+    required this.missing,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      program.hashCode ^
+      when.hashCode ^
+      enabled.hashCode ^
+      missing.hashCode ^
+      locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StartupItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          program == other.program &&
+          when == other.when &&
+          enabled == other.enabled &&
+          missing == other.missing &&
+          locked == other.locked;
+}
+
 /// One reading of the system. Rates are bytes per second.
 class SystemStatus {
   final double cpu;
@@ -960,6 +1120,15 @@ class SystemStatus {
   final List<ProcessItem> topCpu;
   final List<ProcessItem> topMemory;
 
+  /// 100 less the points of each finding.
+  final PlatformInt64 health;
+  final List<HealthFinding> findings;
+  final List<BatteryStatus> batteries;
+
+  /// The hottest part of the processor, in °C, if known.
+  final double? processorTemp;
+  final List<GraphicsStatus> graphics;
+
   const SystemStatus({
     required this.cpu,
     required this.cores,
@@ -976,6 +1145,11 @@ class SystemStatus {
     required this.processCount,
     required this.topCpu,
     required this.topMemory,
+    required this.health,
+    required this.findings,
+    required this.batteries,
+    this.processorTemp,
+    required this.graphics,
   });
 
   @override
@@ -994,7 +1168,12 @@ class SystemStatus {
       uptimeSecs.hashCode ^
       processCount.hashCode ^
       topCpu.hashCode ^
-      topMemory.hashCode;
+      topMemory.hashCode ^
+      health.hashCode ^
+      findings.hashCode ^
+      batteries.hashCode ^
+      processorTemp.hashCode ^
+      graphics.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1015,7 +1194,12 @@ class SystemStatus {
           uptimeSecs == other.uptimeSecs &&
           processCount == other.processCount &&
           topCpu == other.topCpu &&
-          topMemory == other.topMemory;
+          topMemory == other.topMemory &&
+          health == other.health &&
+          findings == other.findings &&
+          batteries == other.batteries &&
+          processorTemp == other.processorTemp &&
+          graphics == other.graphics;
 }
 
 /// Disk space used by one AI tool.

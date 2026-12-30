@@ -20,7 +20,7 @@ pub struct ProcessUse {
     pub memory: u64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Status {
     /// Percent of all cores together.
     pub cpu: f32,

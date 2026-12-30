@@ -245,12 +245,40 @@ and Desktop folders.
 On Windows and Ubuntu, only AppImages can be restored. Install other apps again if
 you need them.
 
+### Startup
+
+![The Startup page](images/startup.png)
+
+Programs that start by themselves, most of them when you sign in. Switch off what
+you don't need. Nothing is removed, so you can switch it on again. A change counts
+from the next time you sign in; a program that is running now keeps running.
+
+- **Yours** are the items of your own account.
+- **Can only be viewed** are items for everyone who uses this computer. Changing
+  them needs an administrator.
+- **Program is gone** means the item points to a program that is not there any more,
+  often because the app was removed. It is safe to switch off.
+
+Not everything is in this list:
+
+- **macOS:** apps under **Open at Login** are only in System Settings > General >
+  Login Items & Extensions. **System settings** opens it.
+- **Windows:** apps from the Microsoft Store are only in Windows Settings > Apps >
+  Startup, and scheduled tasks only in Task Scheduler.
+- **Ubuntu:** system services are not listed.
+
 ### Status
 
 ![The Status page](images/status.png)
 
-What your computer is doing now: processor, memory, network, disk and the
-busiest processes. It updates every two seconds while the page is open. The
+How your computer is doing. **Health** starts at 100 and loses points for each thing
+to look at: little free disk space, little free memory, heat, a worn battery,
+updates that wait for a restart, or a long time without one. The reasons are listed
+with their points. Below them are the battery, the heat of the processor and how
+busy the graphics are. You see only what your computer reports. On macOS, NKCleaner
+can't tell if an update waits for a restart.
+
+The rest shows processor, memory, network, disk and the busiest processes. It updates every two seconds while the page is open. The
 small charts show the last two minutes. Point at one to see the value at that
 moment. This page only shows numbers and can't stop or change anything.
 

@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppPlan dco_decode_app_plan(dynamic raw);
 
   @protected
+  BatteryStatus dco_decode_battery_status(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -71,6 +74,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiskFolder dco_decode_box_autoadd_disk_folder(dynamic raw);
+
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -133,6 +139,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  GraphicsStatus dco_decode_graphics_status(dynamic raw);
+
+  @protected
+  HealthFinding dco_decode_health_finding(dynamic raw);
+
+  @protected
   HistoryEntry dco_decode_history_entry(dynamic raw);
 
   @protected
@@ -154,6 +166,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppLeftover> dco_decode_list_app_leftover(dynamic raw);
 
   @protected
+  List<BatteryStatus> dco_decode_list_battery_status(dynamic raw);
+
+  @protected
   List<CleanResultItem> dco_decode_list_clean_result_item(dynamic raw);
 
   @protected
@@ -164,6 +179,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DuplicateGroup> dco_decode_list_duplicate_group(dynamic raw);
+
+  @protected
+  List<GraphicsStatus> dco_decode_list_graphics_status(dynamic raw);
+
+  @protected
+  List<HealthFinding> dco_decode_list_health_finding(dynamic raw);
 
   @protected
   List<HistoryEntry> dco_decode_list_history_entry(dynamic raw);
@@ -178,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProcessItem> dco_decode_list_process_item(dynamic raw);
 
   @protected
+  List<StartupItem> dco_decode_list_startup_item(dynamic raw);
+
+  @protected
   List<Volume> dco_decode_list_volume(dynamic raw);
 
   @protected
@@ -185,6 +209,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiskFolder? dco_decode_opt_box_autoadd_disk_folder(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -209,6 +236,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScanUpdate dco_decode_scan_update(dynamic raw);
+
+  @protected
+  StartsWhen dco_decode_starts_when(dynamic raw);
+
+  @protected
+  StartupItem dco_decode_startup_item(dynamic raw);
 
   @protected
   SystemStatus dco_decode_system_status(dynamic raw);
@@ -271,6 +304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppPlan sse_decode_app_plan(SseDeserializer deserializer);
 
   @protected
+  BatteryStatus sse_decode_battery_status(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -285,6 +321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiskFolder sse_decode_box_autoadd_disk_folder(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -349,6 +388,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  GraphicsStatus sse_decode_graphics_status(SseDeserializer deserializer);
+
+  @protected
+  HealthFinding sse_decode_health_finding(SseDeserializer deserializer);
+
+  @protected
   HistoryEntry sse_decode_history_entry(SseDeserializer deserializer);
 
   @protected
@@ -370,6 +415,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppLeftover> sse_decode_list_app_leftover(SseDeserializer deserializer);
 
   @protected
+  List<BatteryStatus> sse_decode_list_battery_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CleanResultItem> sse_decode_list_clean_result_item(
     SseDeserializer deserializer,
   );
@@ -388,6 +438,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<GraphicsStatus> sse_decode_list_graphics_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HealthFinding> sse_decode_list_health_finding(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<HistoryEntry> sse_decode_list_history_entry(
     SseDeserializer deserializer,
   );
@@ -402,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProcessItem> sse_decode_list_process_item(SseDeserializer deserializer);
 
   @protected
+  List<StartupItem> sse_decode_list_startup_item(SseDeserializer deserializer);
+
+  @protected
   List<Volume> sse_decode_list_volume(SseDeserializer deserializer);
 
   @protected
@@ -411,6 +474,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiskFolder? sse_decode_opt_box_autoadd_disk_folder(
     SseDeserializer deserializer,
   );
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -435,6 +501,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScanUpdate sse_decode_scan_update(SseDeserializer deserializer);
+
+  @protected
+  StartsWhen sse_decode_starts_when(SseDeserializer deserializer);
+
+  @protected
+  StartupItem sse_decode_startup_item(SseDeserializer deserializer);
 
   @protected
   SystemStatus sse_decode_system_status(SseDeserializer deserializer);
@@ -506,6 +578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_app_plan(AppPlan self, SseSerializer serializer);
 
   @protected
+  void sse_encode_battery_status(BatteryStatus self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -525,6 +600,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DiskFolder self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_64(
@@ -611,6 +689,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_graphics_status(
+    GraphicsStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_health_finding(HealthFinding self, SseSerializer serializer);
+
+  @protected
   void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer);
 
   @protected
@@ -635,6 +722,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_battery_status(
+    List<BatteryStatus> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_clean_result_item(
     List<CleanResultItem> self,
     SseSerializer serializer,
@@ -652,6 +745,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_duplicate_group(
     List<DuplicateGroup> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_graphics_status(
+    List<GraphicsStatus> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_health_finding(
+    List<HealthFinding> self,
     SseSerializer serializer,
   );
 
@@ -680,6 +785,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_startup_item(
+    List<StartupItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_volume(List<Volume> self, SseSerializer serializer);
 
   @protected
@@ -690,6 +801,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DiskFolder? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
@@ -717,6 +831,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_scan_update(ScanUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_starts_when(StartsWhen self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_startup_item(StartupItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_system_status(SystemStatus self, SseSerializer serializer);

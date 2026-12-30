@@ -330,6 +330,33 @@ void main() {
     expect(plan!.toTrash || plan.note != null, isTrue);
   });
 
+  testWidgets('startup page lists items and refuses unknown ones', (
+    tester,
+  ) async {
+    final items = await startupItems();
+    final state = AppState(settingsFile: settingsFile);
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.startup);
+    await pumpUntil(tester, () => find.text('YOURS').evaluate().isNotEmpty);
+    final own = items.where((i) => i.locked == null).length;
+    if (own == 0) expect(find.text('None found'), findsOneWidget);
+
+    // Nothing on this computer is switched here.
+    await expectLater(
+      switchStartupItem(id: 'nkc-no-such-item', enabled: false),
+      throwsA(anything),
+    );
+    for (final i in items.where((i) => i.locked != null).take(1)) {
+      await expectLater(
+        switchStartupItem(id: i.id, enabled: !i.enabled),
+        throwsA(anything),
+      );
+    }
+    expect((await startupItems()).map((i) => (i.id, i.enabled)), [
+      for (final i in items) (i.id, i.enabled),
+    ]);
+  });
+
   testWidgets('status shows readings only while its page is open', (
     tester,
   ) async {
@@ -341,6 +368,8 @@ void main() {
       () => find.text('PROCESSOR').evaluate().isNotEmpty,
       timeout: const Duration(seconds: 10),
     );
+    expect(find.text('HEALTH'), findsOneWidget);
+    expect(find.textContaining('of 100'), findsOneWidget);
     expect(find.text('MEMORY'), findsOneWidget);
     expect(find.textContaining('processes'), findsWidgets);
     state.go(AppPage.dashboard);

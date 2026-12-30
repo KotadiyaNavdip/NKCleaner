@@ -33,7 +33,9 @@ use windows as system;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{app_folders, bundle_id, is_apple, is_valid_id};
 #[cfg(target_os = "linux")]
-pub(crate) use packages::is_app_id;
+pub(crate) use packages::{first_program, is_app_id};
+#[cfg(windows)]
+pub(crate) use registry::expand;
 pub use system::Places;
 
 use crate::clean::{move_to_trash, AuditLog, CleanItem, CleanMode, Outcome};
@@ -41,6 +43,13 @@ use crate::guard::Guard;
 use crate::model::SizeInfo;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+
+/// The program that a command line starts, if it is there.
+#[cfg(windows)]
+pub(crate) fn program_in(line: &str) -> Option<String> {
+    let exists = |p: &str| Path::new(p).is_file();
+    registry::split_program(line.trim(), &exists).map(|(program, _)| program)
+}
 
 /// `rule_id` of these items in the cleanup log.
 pub const RULE_ID: &str = "app";

@@ -112,8 +112,22 @@ longer lists it, whatever its uninstaller answers; until then its data stays.
 `registry.rs` and `packages.rs` only turn text into answers, so their tests run on
 every system.
 
+The Startup page (`startup/`) switches only items of the user's own account, and only
+the way the system does it, so the system's own settings show the same state. It
+never deletes an item. `switch` reads the list again first, refuses an item for all
+users, and checks afterwards that the change holds. Arguments of a program are never
+shown, because they can hold a password.
+
+- **macOS:** `launchctl enable` and `disable` for the files in
+  `~/Library/LaunchAgents`.
+- **Windows:** the `StartupApproved` values that Task Manager uses. Microsoft does
+  not document them.
+- **Linux:** `Hidden` in the user's own autostart file.
+
 The Status page is separate from all this. `status.rs` reads the system through
 the `sysinfo` crate, and the app asks for readings only while the page is open.
+`health.rs` reads the battery, heat, graphics and pending restarts, and `assess`
+turns both into the score. A sensor that is not there costs no points.
 
 See [rules.md](rules.md) for the rule format and the guard's limits.
 
@@ -130,6 +144,8 @@ cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up spac
 cargo run --release -p nkc-cli -- disk --older-than 365 --duplicates   # old large files, equal files
 cargo run --release -p nkc-cli -- trash                     # what is in it; --empty --yes empties it
 cargo run --release -p nkc-cli -- apps                      # with an ID: what removing it means
+cargo run --release -p nkc-cli -- startup                   # with an ID: --off or --on
+cargo run --release -p nkc-cli -- health
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
 cargo run --release -p nkc-cli -- doctor                    # what it finds on this computer

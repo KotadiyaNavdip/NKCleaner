@@ -361,13 +361,66 @@ class _SampleEngine implements RustLibApi {
         diskRead: 2 * _mb,
         diskWritten: 18 * _mb,
         volumes: volumes,
-        uptimeSecs: 6 * 86400 + 4 * 3600,
+        uptimeSecs: 34 * 86400 + 4 * 3600,
         processCount: 512,
         topCpu: _processes,
         topMemory: _processes,
+        health: 85,
+        findings: const [
+          HealthFinding(text: 'Memory is getting tight', points: 10),
+          HealthFinding(text: 'Not restarted for 34 days', points: 5),
+        ],
+        batteries: const [
+          BatteryStatus(
+            percent: 76,
+            charging: false,
+            health: 91,
+            cycles: 212,
+            secondsLeft: 5 * 3600 + 40 * 60,
+          ),
+        ],
+        processorTemp: 54,
+        graphics: const [GraphicsStatus(name: 'Built-in graphics', usage: 14)],
       );
     }
   }
+
+  @override
+  Future<List<StartupItem>> crateApiEngineStartupItems() async => const [
+    StartupItem(
+      id: '1',
+      name: 'Cloud Notes (com.example.notes.helper)',
+      program: '/Applications/Cloud Notes.app/Contents/MacOS/Helper',
+      when: StartsWhen.signIn,
+      enabled: true,
+      missing: false,
+    ),
+    StartupItem(
+      id: '2',
+      name: 'Music Player (com.example.player.updater)',
+      program: '/Applications/Music Player.app/Contents/MacOS/Updater',
+      when: StartsWhen.schedule,
+      enabled: false,
+      missing: false,
+    ),
+    StartupItem(
+      id: '3',
+      name: 'com.example.old-sync',
+      program: '/usr/local/bin/old-sync',
+      when: StartsWhen.signIn,
+      enabled: true,
+      missing: true,
+    ),
+    StartupItem(
+      id: '4',
+      name: 'VPN Client (com.example.vpn.service)',
+      program: '/Applications/VPN Client.app/Contents/MacOS/service',
+      when: StartsWhen.signIn,
+      enabled: true,
+      missing: false,
+      locked: 'it is for all users of this computer',
+    ),
+  ];
 
   @override
   Stream<DiskProgress> crateApiEngineMeasureDisk({required String root}) =>
@@ -796,6 +849,8 @@ void main() {
     await save('remove-app');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    state.go(AppPage.startup);
+    await save('startup');
     state.go(AppPage.status);
     await save('status');
     state.go(AppPage.settings);

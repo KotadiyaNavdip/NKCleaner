@@ -9,10 +9,13 @@ use nkc_core::clean::{
 use nkc_core::duplicates::{self, Suspects};
 use nkc_core::explore::{Entry, ExploreOptions, ExploreProgress, Tree};
 use nkc_core::guard::Guard;
+use nkc_core::health::{assess, Sensors};
 use nkc_core::paths::{days_ago, wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::startup;
+use nkc_core::status::{Monitor, FIRST_WAIT};
 use nkc_core::trash_can;
 use nkc_core::{BlockReason, Candidate, CandidateKind, Risk};
 use std::io::Write;
@@ -104,6 +107,24 @@ enum Cmd {
         /// (repeatable). Only what is shown for the app counts.
         #[arg(long, requires = "remove")]
         leftover: Vec<PathBuf>,
+    },
+    /// List what starts when you sign in, or switch one of your items on or off.
+    Startup {
+        /// The ID of an item, from the list.
+        #[arg(requires = "switch")]
+        id: Option<String>,
+        /// Do not start it any more, from the next time you sign in.
+        #[arg(long, group = "switch", requires = "id")]
+        off: bool,
+        /// Start it again.
+        #[arg(long, group = "switch", requires = "id")]
+        on: bool,
+    },
+    /// Show battery, heat and what there is to look at. Changes nothing.
+    Health {
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Show disk volumes and free space.
     Volumes,
@@ -271,6 +292,20 @@ fn main() -> Result<()> {
             yes,
             leftover,
         } => remove_app(&id, remove && yes, &leftover)?,
+        Cmd::Startup { id: None, .. } => list_startup_items()?,
+        Cmd::Startup {
+            id: Some(id), on, ..
+        } => {
+            if let Some(why) = wrong_user() {
+                bail!(why);
+            }
+            startup::switch(&dirs_home()?, &id, on).map_err(anyhow::Error::msg)?;
+            println!(
+                "Switched {}, from the next time you sign in.",
+                if on { "on" } else { "off" }
+            );
+        }
+        Cmd::Health { json } => show_health(json)?,
         Cmd::Volumes => {
             for v in nkc_core::volumes() {
                 let used = v.total_bytes.saturating_sub(v.available_bytes);
@@ -335,6 +370,48 @@ fn main() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn list_startup_items() -> Result<()> {
+    for i in startup::items(&dirs_home()?).map_err(anyhow::Error::msg)? {
+        println!(
+            "{:<4} {}{}\n     {}{}",
+            if i.on { "on" } else { "off" },
+            i.name,
+            if i.missing {
+                "  (its program is gone)"
+            } else {
+                ""
+            },
+            i.id,
+            i.locked
+                .map(|l| format!("  VIEW ONLY: {l}"))
+                .unwrap_or_default()
+        );
+    }
+    Ok(())
+}
+
+fn show_health(json: bool) -> Result<()> {
+    let mut monitor = Monitor::new().map_err(anyhow::Error::msg)?;
+    let mut sensors = Sensors::default();
+    std::thread::sleep(FIRST_WAIT);
+    let (status, machine) = (monitor.read(), sensors.read());
+    let health = assess(&status, &machine, &dirs_home()?);
+    if json {
+        let out = serde_json::json!({ "health": health, "machine": machine });
+        println!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(());
+    }
+    println!("Health: {} of 100", health.score);
+    for f in &health.findings {
+        println!("  -{:<3} {}", f.points, f.text);
+    }
+    println!();
+    doctor::machine_lines(&machine)
+        .iter()
+        .for_each(|l| println!("{l}"));
     Ok(())
 }
 
