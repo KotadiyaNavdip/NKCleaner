@@ -28,8 +28,8 @@ you approve.
 
 It also has a few tools:
 
-- **Disk** shows what takes up space in any folder, and can move files you pick
-  to the Trash.
+- **Disk** shows what takes up space in any folder, as a list or a map, and
+  finds old large files and duplicates. It can move files you pick to the Trash.
 - **Apps** removes an app together with the data it leaves behind. On Windows it
   starts the app's own uninstaller; on Ubuntu it removes deb packages, Snaps,
   Flatpaks and AppImages.
@@ -134,8 +134,8 @@ restore items, and common questions.
 - For Docker, only the build cache and images without a name can be cleaned, and
   only while Docker is running on your computer.
 
-Planned: a full-disk view with large files and duplicates, scheduled scans and a
-menu-bar icon, signed macOS and Windows apps, and a Windows ARM64 build.
+Planned: scheduled scans and a menu-bar icon, signed macOS and Windows apps, and a
+Windows ARM64 build.
 
 ## For developers
 

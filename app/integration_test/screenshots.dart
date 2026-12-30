@@ -422,7 +422,48 @@ class _SampleEngine implements RustLibApi {
   @override
   Future<List<DiskItem>> crateApiEngineLargestFiles({
     required int limit,
+    int? olderThanDays,
   }) async => const [];
+
+  @override
+  Stream<DuplicateProgress> crateApiEngineFindDuplicates() =>
+      Stream.value(const DuplicateProgress(done: 0, total: 0, finished: true));
+
+  @override
+  void crateApiEngineCancelDuplicates() {}
+
+  @override
+  Future<List<DuplicateGroup>> crateApiEngineDuplicateGroups() async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    DuplicateGroup group(int megabytes, List<(String, int)> copies) =>
+        DuplicateGroup(
+          size: megabytes * _mb,
+          gain: megabytes * _mb * (copies.length - 1),
+          copies: [
+            for (final (path, days) in copies)
+              DuplicateFile(
+                path: '$_home/$path',
+                modified: now - days * 86400,
+                frees: megabytes * _mb,
+              ),
+          ],
+        );
+    return [
+      group(2140, [
+        ('Documents/Travel/beach-trip.mov', 410),
+        ('Downloads/beach-trip (1).mov', 398),
+        ('Movies/beach-trip.mov', 410),
+      ]),
+      group(860, [
+        ('Desktop/old laptop/photos-2023.zip', 720),
+        ('Downloads/photos-2023.zip', 731),
+      ]),
+      group(94, [
+        ('Documents/Manuals/camera.pdf', 212),
+        ('Downloads/camera.pdf', 212),
+      ]),
+    ];
+  }
 
   @override
   Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
@@ -738,6 +779,16 @@ void main() {
     await tester.pumpAndSettle();
     state.disk.toggle(state.disk.items[3]);
     await save('disk');
+    state.disk.showMap(true);
+    await save('disk-map');
+    await state.disk.openDuplicates();
+    state.disk.findDuplicates();
+    await tester.pumpAndSettle();
+    state.disk.toggleCopy(
+      state.disk.duplicates![0],
+      state.disk.duplicates![0].copies[1],
+    );
+    await save('duplicates');
     state.go(AppPage.apps);
     await save('apps');
     await tester.tap(find.text('Remove').at(1));

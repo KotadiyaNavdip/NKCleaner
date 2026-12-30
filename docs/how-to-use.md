@@ -166,8 +166,13 @@ that failed or was skipped.
 ![The Disk page](images/disk.png)
 
 See what takes up space in your home folder, a whole disk or any other folder.
-Click a folder to open it. **Largest files** lists the 100 largest files from
-all its folders.
+Click a folder to open it. The button next to **Folders** switches between a list
+and a map, where a larger area means more space.
+
+![The map on the Disk page](images/disk-map.png)
+
+**Largest files** lists the 100 largest files from all folders, or only those you
+did not change for 6 months, a year or two years.
 
 You can tick files and folders and move them to the Trash. NKCleaner can't judge
 these for you, because they are your own files and no tool makes them again. So
@@ -180,6 +185,21 @@ it asks first, and it never deletes them permanently.
   Access lets it measure most of them.
 - Moving a file may free less than its size, because macOS can share the space
   between copies of a file.
+
+![The Duplicates view](images/duplicates.png)
+
+**Duplicates** finds files with the same contents, whatever they are called. It
+reads files of the same size to compare them, which can take a few minutes. Tick
+the copies you don't need. One copy of each file always stays, and NKCleaner
+checks right before moving that this copy is still there and did not change.
+
+Some files are left out:
+
+- Files in projects, hidden folders and app data. Copies there have a reason.
+- Files under 1 MB, and files that are only in the cloud, such as in iCloud or
+  OneDrive.
+- On macOS, copies that share their space, because removing them frees nothing.
+  Copies made in Finder usually do.
 
 ### Apps
 
@@ -273,9 +293,10 @@ for the item, for example `flutter pub get` or `npm install`.
 macOS hides some folders from apps. NKCleaner works without Full Disk Access, but
 it may miss some caches. To turn it on, click **Full Disk Access** at the bottom
 of the menu, turn on NKCleaner in System Settings, then open NKCleaner again.
-NKCleaner measures files and never reads what is in your documents or code. In a
-`.zip` in the folders it searches for installers, it reads only the names of the
-files.
+NKCleaner measures files and does not read what is in your documents or code, with
+one exception: when you look for duplicates, it reads files of the same size to
+compare them. In a `.zip` in the folders it searches for installers, it reads only
+the names of the files.
 
 ## Common questions
 

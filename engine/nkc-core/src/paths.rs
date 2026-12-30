@@ -292,6 +292,11 @@ pub(crate) fn unix_secs(t: std::time::SystemTime) -> Option<i64> {
         .map(|d| d.as_secs() as i64)
 }
 
+/// The time this many days ago, in Unix seconds.
+pub fn days_ago(days: u32) -> i64 {
+    now_unix() - i64::from(days) * 86_400
+}
+
 pub(crate) fn now_unix() -> i64 {
     unix_secs(std::time::SystemTime::now()).unwrap_or(0)
 }

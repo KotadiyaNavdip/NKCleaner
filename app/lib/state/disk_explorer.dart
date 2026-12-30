@@ -4,8 +4,18 @@ import 'package:flutter/foundation.dart';
 
 import '../src/rust/api/engine.dart' as rust;
 import '../src/rust/api/engine.dart'
-    show CleanResultItem, CleanStatus, DiskFolder, DiskItem, DiskProgress;
+    show
+        CleanResultItem,
+        CleanStatus,
+        DiskFolder,
+        DiskItem,
+        DiskProgress,
+        DuplicateFile,
+        DuplicateGroup,
+        DuplicateProgress;
 import 'app_state.dart' show errorText;
+
+enum DiskView { folders, largest, duplicates }
 
 /// What the Disk page shows. The measured tree itself stays in the engine.
 class DiskExplorer extends ChangeNotifier {
@@ -23,9 +33,22 @@ class DiskExplorer extends ChangeNotifier {
   /// The open folder.
   DiskFolder? folder;
 
-  /// Shows the largest files of [root] instead of [folder].
-  bool showLargest = false;
+  DiskView view = DiskView.folders;
+
+  /// Shows [folder] as areas instead of a list.
+  bool asMap = false;
+
+  /// The largest files of [root], not changed for [olderThanDays] (0: all).
   List<DiskItem> largest = [];
+  int olderThanDays = 0;
+
+  /// Files of [root] with the same contents. Null before the first search.
+  List<DuplicateGroup>? duplicates;
+  bool comparing = false;
+  int compared = 0;
+  int compareTotal = 0;
+
+  /// Paths selected in the open [view].
   final Set<String> selected = {};
 
   /// Being moved to the Trash.
@@ -33,12 +56,24 @@ class DiskExplorer extends ChangeNotifier {
   String? error;
 
   StreamSubscription<DiskProgress>? _sub;
+  StreamSubscription<DuplicateProgress>? _compareSub;
   bool _disposed = false;
 
-  List<DiskItem> get items => showLargest ? largest : folder?.items ?? const [];
+  List<DiskItem> get items => switch (view) {
+    DiskView.folders => folder?.items ?? const [],
+    DiskView.largest => largest,
+    DiskView.duplicates => const [],
+  };
 
-  List<DiskItem> get selectedItems =>
-      items.where((i) => selected.contains(i.path)).toList();
+  /// What is selected, with the space it frees.
+  List<({String path, int bytes})> get selectedItems => [
+    for (final i in items)
+      if (selected.contains(i.path)) (path: i.path, bytes: i.bytes),
+    if (view == DiskView.duplicates)
+      for (final g in duplicates ?? const <DuplicateGroup>[])
+        for (final c in g.copies)
+          if (selected.contains(c.path)) (path: c.path, bytes: c.frees),
+  ];
 
   void measure(String path) {
     _sub?.cancel();
@@ -54,7 +89,7 @@ class DiskExplorer extends ChangeNotifier {
             bytes = p.bytes;
             if (p.root case final done?) {
               root = done;
-              showLargest = false;
+              duplicates = null;
               open(done);
             }
             _changed();
@@ -75,20 +110,80 @@ class DiskExplorer extends ChangeNotifier {
 
   Future<void> open(String path) => _guarded(() async {
     folder = await rust.diskFolder(path: path) ?? folder;
-    showLargest = false;
+    view = DiskView.folders;
     // Selecting in one place and removing in another is easy to get wrong.
     selected.clear();
   });
 
-  Future<void> openLargest() => _guarded(() async {
-    largest = await rust.largestFiles(limit: 100);
-    showLargest = true;
+  Future<void> openLargest({int? olderThan}) => _guarded(() async {
+    final days = olderThan ?? olderThanDays;
+    largest = await rust.largestFiles(
+      limit: 100,
+      olderThanDays: days == 0 ? null : days,
+    );
+    olderThanDays = days;
+    view = DiskView.largest;
     selected.clear();
   });
+
+  Future<void> openDuplicates() => _guarded(() async {
+    // Some may have been removed in another view.
+    if (duplicates != null) duplicates = await rust.duplicateGroups();
+    view = DiskView.duplicates;
+    selected.clear();
+  });
+
+  void showMap(bool map) {
+    asMap = map;
+    _changed();
+  }
+
+  void findDuplicates() {
+    _compareSub?.cancel();
+    error = null;
+    compared = compareTotal = 0;
+    comparing = true;
+    _changed();
+    _compareSub = rust.findDuplicates().listen(
+      (p) async {
+        if (!p.finished) {
+          compared = p.done;
+          compareTotal = p.total;
+          _changed();
+          return;
+        }
+        await _guarded(() async => duplicates = await rust.duplicateGroups());
+      },
+      onError: (Object e) {
+        error = errorText(e);
+        comparing = false;
+        _changed();
+      },
+      onDone: () {
+        comparing = false;
+        _changed();
+      },
+    );
+  }
+
+  void cancelCompare() => rust.cancelDuplicates();
 
   void toggle(DiskItem item) {
     if (item.locked != null || removing) return;
     if (!selected.remove(item.path)) selected.add(item.path);
+    _changed();
+  }
+
+  /// Is [copy] the only one of [group] that is not selected?
+  bool mustStay(DuplicateGroup group, DuplicateFile copy) =>
+      !selected.contains(copy.path) &&
+      group.copies.every(
+        (c) => c.path == copy.path || selected.contains(c.path),
+      );
+
+  void toggleCopy(DuplicateGroup group, DuplicateFile copy) {
+    if (copy.locked != null || removing || mustStay(group, copy)) return;
+    if (!selected.remove(copy.path)) selected.add(copy.path);
     _changed();
   }
 
@@ -99,12 +194,16 @@ class DiskExplorer extends ChangeNotifier {
     _changed();
     var kept = const <CleanResultItem>[];
     await _guarded(() async {
-      final results = await rust.trashDiskItems(paths: selected.toList());
+      final from = view;
+      final paths = selected.toList();
+      final results = from == DiskView.duplicates
+          ? await rust.trashDuplicates(paths: paths)
+          : await rust.trashDiskItems(paths: paths);
       kept = results.where((r) => r.status != CleanStatus.trashed).toList();
       onRemoved();
-      final largestShown = showLargest;
       if (folder case final f?) await open(f.path);
-      if (largestShown) await openLargest();
+      if (from == DiskView.largest) await openLargest();
+      if (from == DiskView.duplicates) await openDuplicates();
     });
     removing = false;
     _changed();
@@ -133,7 +232,9 @@ class DiskExplorer extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (measuring) cancel();
+    if (comparing) cancelCompare();
     _sub?.cancel();
+    _compareSub?.cancel();
     super.dispose();
   }
 }

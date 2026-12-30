@@ -202,6 +202,64 @@ void main() {
     expect(other.existsSync(), isTrue);
   });
 
+  testWidgets('disk page finds duplicates and always keeps one copy', (
+    tester,
+  ) async {
+    final state = AppState(settingsFile: settingsFile);
+    // Not in the folder for temporary files: on Windows that is app data.
+    final dir = await Directory(state.home).createTemp('nkc_disk_test_');
+    addTearDown(() => dir.delete(recursive: true));
+    final root = await dir.resolveSymbolicLinks();
+    final a = File('$root/one/nkc-test-a.bin');
+    final b = File('$root/two/nkc-test-b.bin');
+    for (final f in [a, b]) {
+      await f.create(recursive: true);
+      await f.writeAsBytes(List.filled(3000000, 7));
+    }
+    await File('$root/other.bin').writeAsBytes(List.filled(3000000, 8));
+
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.disk);
+    state.disk.measure(root);
+    await pumpUntil(tester, () => find.text('one').evaluate().isNotEmpty);
+    await tester.tap(find.byTooltip('Show as map'));
+    await tester.pumpAndSettle();
+    expect(find.text('other.bin'), findsOneWidget);
+
+    await tester.tap(find.text('Duplicates'));
+    await pumpUntil(
+      tester,
+      () => find.text('Find duplicates').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Find duplicates'));
+    await pumpUntil(
+      tester,
+      () => find.text('nkc-test-b.bin').evaluate().isNotEmpty,
+    );
+    expect(find.text('nkc-test-a.bin'), findsOneWidget);
+    expect(find.text('other.bin'), findsNothing);
+    expect(state.disk.selected, isEmpty);
+
+    // The engine refuses to remove every copy, whatever the page allows.
+    final refused = await trashDuplicates(paths: [a.path, b.path]);
+    expect(refused.map((r) => r.status), everyElement(CleanStatus.skipped));
+
+    await tester.tap(find.text('nkc-test-b.bin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('nkc-test-a.bin'));
+    await tester.pumpAndSettle();
+    expect(state.disk.selected, {b.path}, reason: 'one copy stays');
+    await tester.tap(find.text(moveToTrash));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, moveToTrash));
+    await pumpUntil(
+      tester,
+      () => find.text('No duplicates found').evaluate().isNotEmpty,
+    );
+    expect(b.existsSync(), isFalse);
+    expect(a.existsSync(), isTrue);
+  });
+
   testWidgets('apps page removes a test app and only its own data', (
     tester,
   ) async {

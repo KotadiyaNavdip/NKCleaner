@@ -15,6 +15,7 @@ dirs.workspace = true
 dunce.workspace = true
 trash.workspace = true
 sysinfo.workspace = true
+sha2.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

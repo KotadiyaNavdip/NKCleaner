@@ -76,13 +76,33 @@ void cancelMeasure() => RustLib.instance.api.crateApiEngineCancelMeasure();
 Future<DiskFolder?> diskFolder({required String path}) =>
     RustLib.instance.api.crateApiEngineDiskFolder(path: path);
 
-/// The largest files anywhere in the last measured tree.
-Future<List<DiskItem>> largestFiles({required int limit}) =>
-    RustLib.instance.api.crateApiEngineLargestFiles(limit: limit);
+/// The largest files anywhere in the last measured tree, or only those not
+/// changed for some days.
+Future<List<DiskItem>> largestFiles({required int limit, int? olderThanDays}) =>
+    RustLib.instance.api.crateApiEngineLargestFiles(
+      limit: limit,
+      olderThanDays: olderThanDays,
+    );
 
 /// Move items of the last measured tree to the Trash. Never deletes for good.
 Future<List<CleanResultItem>> trashDiskItems({required List<String> paths}) =>
     RustLib.instance.api.crateApiEngineTrashDiskItems(paths: paths);
+
+/// Compare the files of the last measured folder. Reads them, but changes
+/// nothing. Ends without `finished` if cancelled.
+Stream<DuplicateProgress> findDuplicates() =>
+    RustLib.instance.api.crateApiEngineFindDuplicates();
+
+void cancelDuplicates() =>
+    RustLib.instance.api.crateApiEngineCancelDuplicates();
+
+/// What [`find_duplicates`] found and is still there, most to gain first.
+Future<List<DuplicateGroup>> duplicateGroups() =>
+    RustLib.instance.api.crateApiEngineDuplicateGroups();
+
+/// Move copies to the Trash. One copy of each file always stays.
+Future<List<CleanResultItem>> trashDuplicates({required List<String> paths}) =>
+    RustLib.instance.api.crateApiEngineTrashDuplicates(paths: paths);
 
 /// Installed apps, without those that belong to the system.
 Future<List<AppItem>> installedApps() =>
@@ -565,6 +585,93 @@ class DiskProgress {
           files == other.files &&
           bytes == other.bytes &&
           root == other.root;
+}
+
+class DuplicateFile {
+  final String path;
+  final PlatformInt64? modified;
+
+  /// Space that comes back without it.
+  final PlatformInt64 frees;
+
+  /// Why it can't be moved to the Trash, if so.
+  final String? locked;
+
+  const DuplicateFile({
+    required this.path,
+    this.modified,
+    required this.frees,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^ modified.hashCode ^ frees.hashCode ^ locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DuplicateFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          modified == other.modified &&
+          frees == other.frees &&
+          locked == other.locked;
+}
+
+/// Files with the same contents.
+class DuplicateGroup {
+  /// Size of each file.
+  final PlatformInt64 size;
+
+  /// The most that can be freed while one copy stays.
+  final PlatformInt64 gain;
+  final List<DuplicateFile> copies;
+
+  const DuplicateGroup({
+    required this.size,
+    required this.gain,
+    required this.copies,
+  });
+
+  @override
+  int get hashCode => size.hashCode ^ gain.hashCode ^ copies.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DuplicateGroup &&
+          runtimeType == other.runtimeType &&
+          size == other.size &&
+          gain == other.gain &&
+          copies == other.copies;
+}
+
+class DuplicateProgress {
+  /// Bytes compared so far, out of `total`. That is 0 until it is known.
+  final PlatformInt64 done;
+  final PlatformInt64 total;
+
+  /// The result is ready.
+  final bool finished;
+
+  const DuplicateProgress({
+    required this.done,
+    required this.total,
+    required this.finished,
+  });
+
+  @override
+  int get hashCode => done.hashCode ^ total.hashCode ^ finished.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DuplicateProgress &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          total == other.total &&
+          finished == other.finished;
 }
 
 class EmptiedTrash {

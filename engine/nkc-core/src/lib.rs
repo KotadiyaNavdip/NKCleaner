@@ -9,6 +9,7 @@ pub mod apps;
 pub mod clean;
 pub mod commands;
 pub mod contents;
+pub mod duplicates;
 pub mod explore;
 pub mod guard;
 pub mod installers;

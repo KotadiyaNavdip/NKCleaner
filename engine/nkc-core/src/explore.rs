@@ -278,6 +278,24 @@ impl Walk<'_> {
     }
 }
 
+/// A listed file, and how it looked when it was measured.
+#[derive(Debug, Clone)]
+pub(crate) struct SeenFile {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub len: u64,
+    pub modified: Option<i64>,
+}
+
+impl SeenFile {
+    /// Is it still a file of the same length and date?
+    pub fn is_same(&self, md: &std::fs::Metadata) -> bool {
+        md.is_file()
+            && md.len() == self.len
+            && md.modified().ok().and_then(unix_secs) == self.modified
+    }
+}
+
 /// Everything in one folder, by size.
 #[derive(Debug)]
 pub struct Tree {
@@ -387,28 +405,54 @@ impl Tree {
         })
     }
 
-    /// The largest files and packages anywhere in the tree, largest first.
-    pub fn largest(&self, limit: usize) -> Vec<Entry> {
-        fn visit(
-            node: &Node,
-            path: &Path,
-            limit: usize,
-            heap: &mut BinaryHeap<std::cmp::Reverse<(u64, PathBuf)>>,
-        ) {
+    /// Calls `f` for every listed file and package in the tree.
+    fn each_item(&self, f: &mut dyn FnMut(&Node, PathBuf)) {
+        fn visit(node: &Node, path: &Path, f: &mut dyn FnMut(&Node, PathBuf)) {
             for c in &node.children {
                 let p = path.join(&c.name);
-                if c.kind == EntryKind::Folder {
-                    visit(c, &p, limit, heap);
-                } else if c.measured {
-                    heap.push(std::cmp::Reverse((c.bytes, p)));
-                    if heap.len() > limit {
-                        heap.pop();
-                    }
+                match c.kind {
+                    EntryKind::Folder => visit(c, &p, f),
+                    _ => f(c, p),
                 }
             }
         }
+        visit(&self.top, &self.root, f);
+    }
+
+    /// Every listed file. Not those inside packages.
+    pub(crate) fn files_seen(&self) -> Vec<SeenFile> {
+        let mut out = Vec::new();
+        self.each_item(&mut |n, path| {
+            if n.kind == EntryKind::File {
+                out.push(SeenFile {
+                    path,
+                    bytes: n.bytes,
+                    len: n.len,
+                    modified: n.modified,
+                });
+            }
+        });
+        out
+    }
+
+    pub(crate) fn contains(&self, path: &Path) -> bool {
+        self.find(path).is_some()
+    }
+
+    /// The largest files and packages anywhere in the tree, largest first.
+    /// With `changed_before`, only files last changed before that time; the
+    /// date of a package is not known.
+    pub fn largest(&self, limit: usize, changed_before: Option<i64>) -> Vec<Entry> {
         let mut heap = BinaryHeap::new();
-        visit(&self.top, &self.root, limit, &mut heap);
+        self.each_item(&mut |n, path| {
+            let old = changed_before.is_none_or(|t| n.modified.is_some_and(|m| m < t));
+            if n.measured && old {
+                heap.push(std::cmp::Reverse((n.bytes, path)));
+                if heap.len() > limit {
+                    heap.pop();
+                }
+            }
+        });
         heap.into_sorted_vec()
             .into_iter()
             .filter_map(|r| Some(self.find(&r.0 .1)?.entry(r.0 .1)))
@@ -492,14 +536,14 @@ fn has_extension(p: &Path, list: &[&str]) -> bool {
 
 /// Listing an iCloud folder that is not on this Mac would download the list.
 #[cfg(target_os = "macos")]
-fn is_only_in_cloud(md: &std::fs::Metadata) -> bool {
+pub(crate) fn is_only_in_cloud(md: &std::fs::Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     const SF_DATALESS: u32 = 0x4000_0000;
     md.st_flags() & SF_DATALESS != 0
 }
 
 #[cfg(not(target_os = "macos"))]
-fn is_only_in_cloud(_md: &std::fs::Metadata) -> bool {
+pub(crate) fn is_only_in_cloud(_md: &std::fs::Metadata) -> bool {
     false
 }
 
@@ -554,10 +598,29 @@ mod tests {
         assert!(names(&b).contains(&"three".to_string()));
         assert!(b.small_count >= 1);
 
-        let largest = tree.largest(2);
+        let largest = tree.largest(2, None);
         assert_eq!(largest.len(), 2);
         assert!(largest[0].bytes >= 400_000 && largest[1].bytes < 400_000);
         assert!(largest[1].path.ends_with("a/deep/er/two"));
+    }
+
+    #[test]
+    fn largest_can_leave_out_what_changed_lately() {
+        let t = tempfile::tempdir().unwrap();
+        let d = canonical(t.path()).unwrap();
+        write(&d.join("new"), 300);
+        write(&d.join("a/old"), 200);
+        write(&d.join("Some.app/Contents/old"), 400);
+        let year_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(366 * 86_400);
+        for f in ["a/old", "Some.app/Contents/old"] {
+            let f = fs::File::options().write(true).open(d.join(f)).unwrap();
+            f.set_modified(year_ago).unwrap();
+        }
+        let tree = scan(&d, &d, false);
+        assert_eq!(tree.largest(5, None).len(), 3);
+        let old = tree.largest(5, Some(crate::paths::days_ago(365)));
+        assert_eq!(old.len(), 1);
+        assert!(old[0].path.ends_with("a/old"));
     }
 
     #[test]
@@ -570,7 +633,7 @@ mod tests {
         assert_eq!(app.kind, EntryKind::Package);
         assert!(app.bytes >= 300_000);
         assert!(tree.folder(&d.join("Some.app")).is_none());
-        assert_eq!(tree.largest(5).len(), 1);
+        assert_eq!(tree.largest(5, None).len(), 1);
     }
 
     #[test]
