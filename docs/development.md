@@ -89,12 +89,22 @@ Trash, never deleted for good. The guard's `check_any` also refuses a folder tha
 holds a protected one. Without Full Disk Access, it leaves out folders that make
 macOS ask the user a question each.
 
-The Apps page (`apps.rs`, macOS only) does not use the rules either. It finds an
-app's data by its exact bundle ID, never by similar names, and looks everything
-up again before it removes anything. The guard's `check_app` allows exactly that
-app in the Applications folders, and `check_app_data` exactly its own container.
-Its integration test makes a dummy app in `~/Applications` and moves it to the
-Trash.
+The Apps page (`apps/`) does not use the rules either. It finds an app's data by
+its exact ID or exact name, never by similar names, and looks everything up again
+before it removes anything. An app counts as removed only when the system no
+longer lists it, whatever its uninstaller answers; until then its data stays.
+
+- **macOS** (`macos.rs`): the guard's `check_app` allows exactly that app in the
+  Applications folders, and `check_app_data` exactly its own container. The
+  integration test makes a dummy app in `~/Applications` and moves it to the Trash.
+- **Windows** (`windows.rs`): the `Uninstall` keys in the registry, and Store apps
+  through PowerShell. `registry.rs` decides what an entry means.
+- **Linux** (`linux.rs`): `apt-get --simulate` says what goes along, and
+  `pkexec dpkg --remove` gets exactly that list. dpkg refuses if another package
+  still needs one of them. `packages.rs` reads what the tools print.
+
+`registry.rs` and `packages.rs` only turn text into answers, so their tests run on
+every system.
 
 The Status page is separate from all this. `status.rs` reads the system through
 the `sysinfo` crate, and the app asks for readings only while the page is open.
@@ -112,6 +122,7 @@ cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only fl
 cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # installer files
 cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up space; view only
 cargo run --release -p nkc-cli -- trash                     # what is in it; --empty --yes empties it
+cargo run --release -p nkc-cli -- apps                      # with an ID: what removing it means
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
 cargo run --release -p nkc-cli -- doctor                    # what it finds on this computer

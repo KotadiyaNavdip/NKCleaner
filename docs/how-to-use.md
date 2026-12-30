@@ -181,7 +181,7 @@ it asks first, and it never deletes them permanently.
 - Moving a file may free less than its size, because macOS can share the space
   between copies of a file.
 
-### Apps (macOS)
+### Apps
 
 ![The Apps page](images/apps.png)
 
@@ -190,20 +190,40 @@ exactly what would go:
 
 ![The question before an app is removed](images/remove-app.png)
 
-- **Its data and settings** are files in your Library named by the app's own
-  ID. They are ticked for you. Untick them to keep your settings.
+- **Leaves behind** lists files named by the app's own ID, so they are certainly
+  its. Caches are ticked for you. What can hold settings or documents is not.
 - **Has the same name** can belong to another program too, so these are not
   ticked.
-- Everything goes to the Trash. The app goes first, and if that fails, its data
-  stays.
+- The app goes first. If that fails, its data stays.
+- Everything you tick goes to the Trash.
 
-Apple's own apps are not listed. NKCleaner does not remove an app that is
-running or one that needs an administrator, such as most App Store apps. Remove
-those in Finder. It also leaves files in the shared `/Library` folder alone and
-keeps the data if another copy of the app is installed.
+An app that is running, or that the system needs, can't be removed.
 
-If macOS blocks a removal, allow NKCleaner in System Settings > Privacy &
-Security > App Management.
+**On macOS** the app goes to the Trash too. Apple's own apps are not listed.
+Apps that need an administrator, such as most from the App Store, must be removed in
+Finder. NKCleaner leaves files in the shared `/Library` folder alone and keeps the
+data if another copy of the app is installed. If macOS blocks a removal, allow
+NKCleaner in System Settings > Privacy & Security > App Management.
+
+**On Windows** NKCleaner opens the app's own uninstaller. Follow its steps; Windows
+may ask for an administrator. Your ticked files move to the Recycle Bin once the
+app is gone from Windows' list of installed apps. Apps from the Microsoft Store
+are removed directly, and Windows removes their data too. Drivers and parts that
+other programs need, such as the Visual C++ runtime, are left to Windows Settings.
+
+**On Ubuntu** it lists deb packages with a menu entry that you installed, Snaps,
+Flatpaks, and AppImages in your home folder, Applications, AppImages, Downloads
+and Desktop folders.
+
+- **deb:** the question lists other packages that go along, because they need this
+  one. If the system needs one of them, nothing is removed. The system then asks
+  for your password.
+- **Snap** removes the app's data as well, and usually keeps a copy for a while. You
+  can see it with `snap saved`.
+- **AppImage:** the file goes to the Trash.
+
+On Windows and Ubuntu, only AppImages can be restored. Install other apps again if
+you need them.
 
 ### Status
 

@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1446758607;
+  int get rustContentHash => -1112936540;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,7 +81,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<AppPlan> crateApiEngineAppPlan({required String path});
+  Future<AppPlan> crateApiEngineAppPlan({required String id});
 
   Future<List<String>> crateApiEngineAppsToQuit({required List<String> paths});
 
@@ -131,6 +131,8 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiEngineStopStatus();
 
+  void crateApiEngineStopWaitingForUninstaller();
+
   Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
     required List<String> paths,
   });
@@ -138,8 +140,9 @@ abstract class RustLibApi extends BaseApi {
   Future<TrashState> crateApiEngineTrashState();
 
   Future<List<CleanResultItem>> crateApiEngineUninstallApp({
-    required String path,
+    required String id,
     required List<String> leftovers,
+    required List<String> alsoRemoved,
   });
 
   Future<List<Volume>> crateApiEngineVolumes();
@@ -156,12 +159,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<AppPlan> crateApiEngineAppPlan({required String path}) {
+  Future<AppPlan> crateApiEngineAppPlan({required String id}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
+          sse_encode_String(id, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -174,14 +177,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiEngineAppPlanConstMeta,
-        argValues: [path],
+        argValues: [id],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiEngineAppPlanConstMeta =>
-      const TaskConstMeta(debugName: "app_plan", argNames: ["path"]);
+      const TaskConstMeta(debugName: "app_plan", argNames: ["id"]);
 
   @override
   Future<List<String>> crateApiEngineAppsToQuit({required List<String> paths}) {
@@ -768,6 +771,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "stop_status", argNames: []);
 
   @override
+  void crateApiEngineStopWaitingForUninstaller() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEngineStopWaitingForUninstallerConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineStopWaitingForUninstallerConstMeta =>
+      const TaskConstMeta(
+        debugName: "stop_waiting_for_uninstaller",
+        argNames: [],
+      );
+
+  @override
   Future<List<CleanResultItem>> crateApiEngineTrashDiskItems({
     required List<String> paths,
   }) {
@@ -779,7 +807,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -806,7 +834,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -826,19 +854,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<List<CleanResultItem>> crateApiEngineUninstallApp({
-    required String path,
+    required String id,
     required List<String> leftovers,
+    required List<String> alsoRemoved,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
+          sse_encode_String(id, serializer);
           sse_encode_list_String(leftovers, serializer);
+          sse_encode_list_String(alsoRemoved, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -847,7 +877,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiEngineUninstallAppConstMeta,
-        argValues: [path, leftovers],
+        argValues: [id, leftovers, alsoRemoved],
         apiImpl: this,
       ),
     );
@@ -855,7 +885,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiEngineUninstallAppConstMeta => const TaskConstMeta(
     debugName: "uninstall_app",
-    argNames: ["path", "leftovers"],
+    argNames: ["id", "leftovers", "alsoRemoved"],
   );
 
   @override
@@ -867,7 +897,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -897,7 +927,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 28,
+              funcId: 29,
               port: port_,
             );
           },
@@ -965,15 +995,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppItem dco_decode_app_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return AppItem(
-      path: dco_decode_String(arr[0]),
+      id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
-      bundleId: dco_decode_opt_String(arr[2]),
-      version: dco_decode_opt_String(arr[3]),
-      bytes: dco_decode_i_64(arr[4]),
-      locked: dco_decode_opt_String(arr[5]),
+      version: dco_decode_opt_String(arr[2]),
+      source: dco_decode_opt_String(arr[3]),
+      path: dco_decode_opt_String(arr[4]),
+      bytes: dco_decode_i_64(arr[5]),
+      locked: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -981,13 +1012,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppLeftover dco_decode_app_leftover(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return AppLeftover(
       path: dco_decode_String(arr[0]),
       bytes: dco_decode_opt_box_autoadd_i_64(arr[1]),
       certain: dco_decode_bool(arr[2]),
-      locked: dco_decode_opt_String(arr[3]),
+      data: dco_decode_bool(arr[3]),
+      locked: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -995,13 +1027,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppPlan dco_decode_app_plan(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return AppPlan(
-      leftovers: dco_decode_list_app_leftover(arr[0]),
-      leftInPlace: dco_decode_list_String(arr[1]),
-      otherCopy: dco_decode_opt_String(arr[2]),
-      brewCommand: dco_decode_opt_String(arr[3]),
+      toTrash: dco_decode_bool(arr[0]),
+      note: dco_decode_opt_String(arr[1]),
+      alsoRemoved: dco_decode_list_String(arr[2]),
+      leftovers: dco_decode_list_app_leftover(arr[3]),
+      leftInPlace: dco_decode_list_String(arr[4]),
+      otherCopy: dco_decode_opt_String(arr[5]),
+      brewCommand: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -1557,17 +1592,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   AppItem sse_decode_app_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_path = sse_decode_String(deserializer);
+    var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
-    var var_bundleId = sse_decode_opt_String(deserializer);
     var var_version = sse_decode_opt_String(deserializer);
+    var var_source = sse_decode_opt_String(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
     var var_bytes = sse_decode_i_64(deserializer);
     var var_locked = sse_decode_opt_String(deserializer);
     return AppItem(
-      path: var_path,
+      id: var_id,
       name: var_name,
-      bundleId: var_bundleId,
       version: var_version,
+      source: var_source,
+      path: var_path,
       bytes: var_bytes,
       locked: var_locked,
     );
@@ -1579,11 +1616,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_path = sse_decode_String(deserializer);
     var var_bytes = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_certain = sse_decode_bool(deserializer);
+    var var_data = sse_decode_bool(deserializer);
     var var_locked = sse_decode_opt_String(deserializer);
     return AppLeftover(
       path: var_path,
       bytes: var_bytes,
       certain: var_certain,
+      data: var_data,
       locked: var_locked,
     );
   }
@@ -1591,11 +1630,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   AppPlan sse_decode_app_plan(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_toTrash = sse_decode_bool(deserializer);
+    var var_note = sse_decode_opt_String(deserializer);
+    var var_alsoRemoved = sse_decode_list_String(deserializer);
     var var_leftovers = sse_decode_list_app_leftover(deserializer);
     var var_leftInPlace = sse_decode_list_String(deserializer);
     var var_otherCopy = sse_decode_opt_String(deserializer);
     var var_brewCommand = sse_decode_opt_String(deserializer);
     return AppPlan(
+      toTrash: var_toTrash,
+      note: var_note,
+      alsoRemoved: var_alsoRemoved,
       leftovers: var_leftovers,
       leftInPlace: var_leftInPlace,
       otherCopy: var_otherCopy,
@@ -2342,10 +2387,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_app_item(AppItem self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.path, serializer);
+    sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
-    sse_encode_opt_String(self.bundleId, serializer);
     sse_encode_opt_String(self.version, serializer);
+    sse_encode_opt_String(self.source, serializer);
+    sse_encode_opt_String(self.path, serializer);
     sse_encode_i_64(self.bytes, serializer);
     sse_encode_opt_String(self.locked, serializer);
   }
@@ -2356,12 +2402,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.path, serializer);
     sse_encode_opt_box_autoadd_i_64(self.bytes, serializer);
     sse_encode_bool(self.certain, serializer);
+    sse_encode_bool(self.data, serializer);
     sse_encode_opt_String(self.locked, serializer);
   }
 
   @protected
   void sse_encode_app_plan(AppPlan self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.toTrash, serializer);
+    sse_encode_opt_String(self.note, serializer);
+    sse_encode_list_String(self.alsoRemoved, serializer);
     sse_encode_list_app_leftover(self.leftovers, serializer);
     sse_encode_list_String(self.leftInPlace, serializer);
     sse_encode_opt_String(self.otherCopy, serializer);

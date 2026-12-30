@@ -261,18 +261,16 @@ class _Sidebar extends StatelessWidget {
                     child: Text(title, style: Onyx.eyebrow),
                   ),
                   for (final p in pages)
-                    if (p.$1 != AppPage.apps || isMacOS)
-                      _NavItem(
-                        icon: p.$2,
-                        selectedIcon: p.$3,
-                        label: p.$4,
-                        selected: state.page == p.$1,
-                        badge:
-                            p.$1 == AppPage.review && state.selected.isNotEmpty
-                            ? state.selected.length
-                            : null,
-                        onTap: () => state.go(p.$1),
-                      ),
+                    _NavItem(
+                      icon: p.$2,
+                      selectedIcon: p.$3,
+                      label: p.$4,
+                      selected: state.page == p.$1,
+                      badge: p.$1 == AppPage.review && state.selected.isNotEmpty
+                          ? state.selected.length
+                          : null,
+                      onTap: () => state.go(p.$1),
+                    ),
                   const SizedBox(height: 14),
                 ],
               ],

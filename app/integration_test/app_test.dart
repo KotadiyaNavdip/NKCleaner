@@ -209,8 +209,9 @@ void main() {
     final app = Directory('${homeDir()}/Applications/NKC Dummy $pid.app');
     final cache = Directory('${homeDir()}/Library/Caches/$id');
     final other = Directory('${homeDir()}/Library/Caches/${id}2');
+    final data = Directory('${homeDir()}/Library/Application Support/$id');
     addTearDown(() {
-      for (final d in [app, cache, other]) {
+      for (final d in [app, cache, other, data]) {
         if (d.existsSync()) d.deleteSync(recursive: true);
       }
     });
@@ -220,7 +221,7 @@ void main() {
         '<?xml version="1.0"?><plist version="1.0"><dict>'
         '<key>CFBundleIdentifier</key><string>$id</string></dict></plist>',
       );
-    for (final d in [cache, other]) {
+    for (final d in [cache, other, data]) {
       File('${d.path}/data')
         ..createSync(recursive: true)
         ..writeAsStringSync('x');
@@ -239,6 +240,7 @@ void main() {
     );
     expect(find.text('~/Library/Caches/$id'), findsOneWidget);
     expect(find.text('~/Library/Caches/${id}2'), findsNothing);
+    expect(find.text('~/Library/Application Support/$id'), findsOneWidget);
     expect(app.existsSync(), isTrue, reason: 'nothing moves before the answer');
     await tester.tap(find.textContaining('$moveToTrash ·'));
     await pumpUntil(
@@ -248,7 +250,27 @@ void main() {
     expect(app.existsSync(), isFalse);
     expect(cache.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);
+    expect(data.existsSync(), isTrue, reason: 'settings are not ticked');
   }, skip: !Platform.isMacOS);
+
+  // Only looks: here an app would be removed by its own uninstaller.
+  testWidgets('apps page lists apps, and says what removing one means', (
+    tester,
+  ) async {
+    final state = AppState(settingsFile: settingsFile);
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    state.go(AppPage.apps);
+    await pumpUntil(
+      tester,
+      () => find.byTooltip('Refresh').evaluate().isNotEmpty,
+    );
+    final apps = await tester.runAsync(installedApps);
+    expect(apps!.map((a) => a.id).toSet(), hasLength(apps.length));
+    final free = apps.where((a) => a.locked == null);
+    if (free.isEmpty) return;
+    final plan = await tester.runAsync(() => appPlan(id: free.first.id));
+    expect(plan!.toTrash || plan.note != null, isTrue);
+  });
 
   testWidgets('status shows readings only while its page is open', (
     tester,

@@ -35,7 +35,7 @@ impl RunningApps {
     }
 
     /// The program files.
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "linux"))]
     pub(crate) fn paths(&self) -> &[PathBuf] {
         &self.0
     }
@@ -136,6 +136,12 @@ impl UsedPaths {
         Ok(Self(used.iter().map(|p| real_location(p)).collect()))
     }
 
+    /// Is one of them what `matches` looks for?
+    #[cfg(target_os = "linux")]
+    pub(crate) fn any(&self, matches: impl Fn(&Path) -> bool) -> bool {
+        self.0.iter().any(|p| matches(p))
+    }
+
     /// Is something in the folder `dir`, or the file `dir`, in use?
     pub fn within(&self, dir: &Path) -> bool {
         let dir = canonical_or_same(dir);
@@ -145,9 +151,13 @@ impl UsedPaths {
 
 /// The real location of a path whose end may not exist (yet).
 fn real_location(p: &Path) -> PathBuf {
-    p.ancestors()
-        .find_map(|a| Some(canonical(a).ok()?.join(p.strip_prefix(a).ok()?)))
-        .unwrap_or_else(|| p.to_path_buf())
+    // Joining an empty rest would add a `/`, and `file/` is not a file.
+    canonical(p).unwrap_or_else(|_| {
+        p.ancestors()
+            .skip(1)
+            .find_map(|a| Some(canonical(a).ok()?.join(p.strip_prefix(a).ok()?)))
+            .unwrap_or_else(|| p.to_path_buf())
+    })
 }
 
 /// The path in an argument such as `/a/b`, `target/x` or `--out-dir=/a/b`.
@@ -204,6 +214,23 @@ mod tests {
         assert!(used.within(&t.path().join("was_given")));
         assert!(!used.within(&t.path().join("idle")));
         assert!(!used.within(&t.path().join("works")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn sees_the_file_of_a_running_program() {
+        let t = tempfile::tempdir().unwrap();
+        let program = canonical(t.path()).unwrap().join("nkc-test-program");
+        std::fs::copy("/usr/bin/sleep", &program).unwrap();
+        let mut child = std::process::Command::new(&program)
+            .arg("20")
+            .current_dir("/")
+            .spawn()
+            .unwrap();
+        let used = UsedPaths::now().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(used.any(|p| p == program && !p.to_str().unwrap().ends_with('/')));
     }
 
     #[test]

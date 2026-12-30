@@ -1,29 +1,25 @@
-//! Remove a macOS app together with the data it left in the user's Library.
-//!
-//! Finding "everything that belongs to an app" by similar names is how
-//! uninstallers delete the wrong thing. So data is matched only by the app's
-//! exact bundle ID, or by its exact name, which the user must pick themselves.
-//! Everything goes to the Trash, the app first: if that fails, its data stays.
+//! macOS: an app is a folder that goes to the Trash. Its data is in the user's
+//! Library, named by the app's bundle ID.
 
+use super::{remove_leftovers, App, Leftover, Plan, Source, RULE_ID};
 use crate::clean::{move_to_trash, AuditLog, CleanItem, CleanMode, Outcome};
 use crate::guard::Guard;
-use crate::model::SizeInfo;
 use crate::paths::{background_command, canonical, canonical_or_same, has_full_disk_access};
 use crate::size::{measure, measure_path};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-/// `rule_id` of these items in the cleanup log.
-pub const RULE_ID: &str = "app";
-
 const OWN_ID: &str = "com.nkcleaner.app";
 
 /// Where an app keeps data under its bundle ID, in `~/Library`. `*` is the ID.
 const BY_ID: &[&str] = &[
+    "Application Scripts/*",
     "Application Support/*",
     "Caches/*",
+    "Caches/*.ShipIt",
     "Containers/*",
+    "Cookies/*.binarycookies",
     "HTTPStorages/*",
     "HTTPStorages/*.binarycookies",
     "LaunchAgents/*.plist",
@@ -35,6 +31,16 @@ const BY_ID: &[&str] = &[
 
 /// The same under the app's name. Another program can use the same name.
 const BY_NAME: &[&str] = &["Application Support/*", "Caches/*", "Logs/*"];
+
+/// Of all these, what an app makes again or has no use without it. The rest
+/// can hold settings or documents.
+const NOT_DATA: &[&str] = &[
+    "Application Scripts/",
+    "Caches/",
+    "LaunchAgents/",
+    "Logs/",
+    "Saved Application State/",
+];
 
 /// In `/Library`, for every user of the Mac. Never removed, only pointed out.
 const FOR_ALL_USERS: &[&str] = &[
@@ -84,40 +90,6 @@ pub(crate) fn app_folders(home: &Path) -> Vec<PathBuf> {
     ]
 }
 
-#[derive(Debug, Clone)]
-pub struct App {
-    pub path: PathBuf,
-    pub name: String,
-    pub bundle_id: Option<String>,
-    pub version: Option<String>,
-    pub size: SizeInfo,
-    /// Why it can't be removed here, if so.
-    pub block: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct Leftover {
-    pub path: PathBuf,
-    /// Unknown if macOS would ask the user before letting us look.
-    pub size: Option<SizeInfo>,
-    /// Named by the bundle ID, so it is certainly this app's.
-    pub by_id: bool,
-    /// Why it is kept, if so.
-    pub block: Option<String>,
-}
-
-/// What removing one app would involve.
-#[derive(Debug, Clone, Default)]
-pub struct Plan {
-    pub leftovers: Vec<Leftover>,
-    /// Belongs to the app, but needs an administrator.
-    pub left_in_place: Vec<PathBuf>,
-    /// Another copy of the app uses the same data, so none of it is offered.
-    pub other_copy: Option<PathBuf>,
-    /// Homebrew installed it: this clears its record afterwards.
-    pub brew_command: Option<String>,
-}
-
 /// Name, ID and version from an app's `Info.plist`.
 struct Info {
     id: Option<String>,
@@ -160,7 +132,7 @@ pub(crate) fn is_apple(id: &str) -> bool {
 /// out Apple's own apps and NKCleaner.
 pub fn installed(places: &Places, guard: &Guard) -> Vec<App> {
     let running = running_programs();
-    let mut out: Vec<App> = bundles(places)
+    bundles(places)
         .into_par_iter()
         .filter_map(|path| {
             let info = read_info(&path);
@@ -171,20 +143,14 @@ pub fn installed(places: &Places, guard: &Guard) -> Vec<App> {
             Some(App {
                 name: name_of(&path),
                 block: block(&path, id.as_deref(), guard, running.as_deref()),
-                size: measure(&path, &AtomicBool::new(false)),
+                bytes: measure(&path, &AtomicBool::new(false)).physical,
                 version: info.and_then(|i| i.version),
-                bundle_id: id,
-                path,
+                source: Source::Bundle,
+                id: path.to_string_lossy().into_owned(),
+                path: Some(path),
             })
         })
-        .collect();
-    out.sort_by(|a, b| {
-        b.size
-            .physical
-            .cmp(&a.size.physical)
-            .then_with(|| a.path.cmp(&b.path))
-    });
-    out
+        .collect()
 }
 
 fn name_of(app: &Path) -> String {
@@ -280,12 +246,14 @@ fn writable(p: &Path) -> bool {
 }
 
 /// Look up what the app at `path` would leave behind. Changes nothing.
-pub fn plan(path: &Path, places: &Places, guard: &Guard) -> Result<Plan, String> {
+pub fn plan(app: &str, places: &Places, guard: &Guard) -> Result<Plan, String> {
+    let path = Path::new(app);
     let id = bundle_id(path).ok_or("cannot read which app this is")?;
     guard.check_app(path, &id).map_err(|e| e.to_string())?;
     let name = name_of(path);
 
     let mut plan = Plan {
+        to_trash: true,
         brew_command: brew_command(path, places),
         ..Plan::default()
     };
@@ -323,6 +291,7 @@ pub fn plan(path: &Path, places: &Places, guard: &Guard) -> Result<Plan, String>
             size: (!asks_first).then(|| measure_path(&p)),
             block: guard.check_app_data(&p, &id).err().map(|e| e.to_string()),
             by_id,
+            data: !NOT_DATA.iter().any(|t| template.starts_with(t)),
             path: p,
         });
     }
@@ -386,60 +355,40 @@ fn brew_command(app: &Path, places: &Places) -> Option<String> {
     Some(format!("brew uninstall --cask --force {name}"))
 }
 
-/// Move the app to the Trash, then the chosen leftovers. Everything is looked
-/// up again first; `leftovers` only selects from that.
-pub fn uninstall(
-    path: &Path,
+/// Move the app to the Trash, then the chosen leftovers.
+pub(super) fn uninstall(
+    app: &str,
     leftovers: &[PathBuf],
+    plan: &Plan,
     places: &Places,
     guard: &Guard,
+    _cancel: &AtomicBool,
     log: &mut AuditLog,
 ) -> Result<Vec<CleanItem>, String> {
-    let plan = plan(path, places, guard)?;
+    let _ = places;
+    let path = Path::new(app);
     let id = bundle_id(path).ok_or("cannot read which app this is")?;
     if let Some(why) = block(path, Some(&id), guard, running_programs().as_deref()) {
         return Err(why);
     }
-    let mut out = Vec::new();
-    let mut done = |path: &Path, bytes: u64, outcome: Outcome| {
-        let item = CleanItem {
-            path: path.to_path_buf(),
-            rule_id: RULE_ID.into(),
-            bytes,
-            outcome,
-        };
-        log.record(CleanMode::Trash, &item);
-        out.push(item);
+    let item = CleanItem {
+        path: path.to_path_buf(),
+        rule_id: RULE_ID.into(),
+        bytes: measure(path, &AtomicBool::new(false)).physical,
+        outcome: match move_to_trash(path) {
+            Ok(()) => Outcome::Trashed,
+            Err(e) => Outcome::Failed(format!(
+                "{e}. If macOS blocked it, allow NKCleaner in System Settings > Privacy & \
+                 Security > App Management, or remove the app in Finder"
+            )),
+        },
     };
-
-    let bytes = measure(path, &AtomicBool::new(false)).physical;
-    let app = match move_to_trash(path) {
-        Ok(()) => Outcome::Trashed,
-        Err(e) => Outcome::Failed(format!(
-            "{e}. If macOS blocked it, allow NKCleaner in System Settings > Privacy & Security > \
-             App Management, or remove the app in Finder"
-        )),
-    };
-    let removed = app == Outcome::Trashed;
-    done(path, bytes, app);
-
-    for wanted in leftovers {
-        let Some(l) = plan.leftovers.iter().find(|l| &l.path == wanted) else {
-            done(wanted, 0, Outcome::Skipped("not data of this app".into()));
-            continue;
-        };
-        let outcome = if !removed {
-            Outcome::Skipped("the app itself was not removed".into())
-        } else if let Err(e) = guard.check_app_data(wanted, &id) {
-            Outcome::Skipped(e.to_string())
-        } else {
-            match move_to_trash(wanted) {
-                Ok(()) => Outcome::Trashed,
-                Err(e) => Outcome::Failed(e),
-            }
-        };
-        done(wanted, l.size.map_or(0, |s| s.physical), outcome);
-    }
+    log.record(CleanMode::Trash, &item);
+    let removed = item.outcome == Outcome::Trashed;
+    let mut out = vec![item];
+    out.extend(remove_leftovers(leftovers, plan, removed, log, |p| {
+        guard.check_app_data(p, &id).map_err(|e| e.to_string())
+    }));
     Ok(out)
 }
 
@@ -507,7 +456,7 @@ mod tests {
         }
 
         fn plan(&self, app: &Path) -> Plan {
-            plan(app, &self.places, &self.guard).unwrap()
+            plan(app.to_str().unwrap(), &self.places, &self.guard).unwrap()
         }
     }
 
@@ -549,7 +498,7 @@ mod tests {
         let names: Vec<_> = apps.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["Bar", "Foo", "Odd"]);
         assert_eq!(apps[1].version.as_deref(), Some("1.2"));
-        assert!(apps[1].size.physical >= 9000);
+        assert!(apps[1].bytes >= 9000);
         assert!(apps[0].block.is_none() && apps[1].block.is_none());
         assert!(apps[2].block.is_some());
     }
