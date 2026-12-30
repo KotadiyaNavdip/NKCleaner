@@ -59,7 +59,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              _Pill(
+              Pill(
                 label: 'Hide kept',
                 icon: _hideKept ? Icons.check : Icons.visibility_off_outlined,
                 selected: _hideKept,
@@ -72,7 +72,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 (100, '≥ 100 MB'),
                 (1000, '≥ 1 GB'),
               ]) ...[
-                _Pill(
+                Pill(
                   label: label,
                   selected: _minMb == mb,
                   onTap: () => setState(() => _minMb = mb),
@@ -117,60 +117,6 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? Onyx.gold.withValues(alpha: 0.14) : Onyx.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: selected ? Onyx.gold.withValues(alpha: 0.35) : Onyx.border,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 15,
-                  color: selected ? Onyx.gold : Onyx.textMuted,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: selected ? Onyx.gold : Onyx.textMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

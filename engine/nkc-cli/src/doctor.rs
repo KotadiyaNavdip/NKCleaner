@@ -8,6 +8,7 @@ use nkc_core::programs;
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::trash_can;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
@@ -47,6 +48,7 @@ fn full_report(base: &BaseDirs) -> String {
         ("config", &base.config),
         ("downloads", &base.downloads),
         ("desktop", &base.desktop),
+        ("documents", &base.documents),
     ] {
         let missing = if p.is_dir() { "" } else { "  (not there)" };
         line(format!("  {name:<10} {}{missing}", p.display()));
@@ -86,6 +88,7 @@ fn full_report(base: &BaseDirs) -> String {
             };
             let verdict = match check {
                 _ if rule.report_only => "shown only".to_string(),
+                _ if rule.older_than_days.is_some() => "only what is old in it".to_string(),
                 Ok(_) => "ok".to_string(),
                 Err(e) => format!("KEPT: {e}"),
             };
@@ -128,9 +131,13 @@ fn full_report(base: &BaseDirs) -> String {
             v.file_system
         ));
     }
-    line(match can_trash(&base.home.join("nkc-doctor")) {
+    line(match can_trash(&base.home) {
         Ok(()) => "\nTrash for the home folder: ok".into(),
         Err(e) => format!("\nTrash for the home folder: {e}"),
+    });
+    line(match trash_can::info() {
+        Ok(t) => format!("In the Trash: {} items, {}", t.items, human(t.bytes)),
+        Err(e) => format!("In the Trash: {e}"),
     });
     o
 }

@@ -718,10 +718,17 @@ fn installers_are_listed_and_checked_again_before_removal() {
         "Downloads/photos.zip",
         "Downloads/sub/deeper/far.dmg",
         "Downloads/Some.app/inner.pkg",
-        "Documents/elsewhere.dmg",
+        "Documents/saved.dmg",
+        "Pictures/elsewhere.dmg",
+        "in-home.pkg",
+        "Downloads/film.mp4.crdownload",
+        "Downloads/now.mp4.crdownload",
     ] {
         write(&h.join(p), 5_000);
     }
+    open_for_times(&downloads.join("film.mp4.crdownload"))
+        .set_modified(SystemTime::now() - Duration::from_secs(10 * 86_400))
+        .unwrap();
     let r = run_scan(&fx);
     let mut names: Vec<&str> = r
         .candidates
@@ -732,7 +739,15 @@ fn installers_are_listed_and_checked_again_before_removal() {
     names.sort_unstable();
     assert_eq!(
         names,
-        ["Editor.dmg", "Tool-Setup.exe", "changed.pkg", "os.iso"]
+        [
+            "Editor.dmg",
+            "Tool-Setup.exe",
+            "changed.pkg",
+            "film.mp4.crdownload",
+            "in-home.pkg",
+            "os.iso",
+            "saved.dmg"
+        ]
     );
     let editor = find(&r, &downloads.join("Editor.dmg")).unwrap();
     assert_eq!(editor.risk, Risk::Review);
@@ -746,7 +761,11 @@ fn installers_are_listed_and_checked_again_before_removal() {
     let out = delete(&fx, &guard, &rules, changed);
     assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
     // Pointed at files that are no installers, or elsewhere.
-    for p in ["Downloads/photos.zip", "Documents/elsewhere.dmg"] {
+    for p in [
+        "Downloads/photos.zip",
+        "Downloads/now.mp4.crdownload",
+        "Pictures/elsewhere.dmg",
+    ] {
         let mut c = editor.clone();
         c.path = h.join(p);
         c.modified = None;
@@ -1009,4 +1028,88 @@ mod windows {
             assert!(f.exists());
         }
     }
+}
+
+#[test]
+fn system_junk_leaves_profiles_and_can_be_left_out() {
+    let fx = fixture();
+    let h = &fx.home;
+    // The same layout on every OS: a rule of its own for this test.
+    let rules = RuleSet::parse(
+        "[[cache]]\nid='browser.x'\nname='X cache'\ngroup='system'\npaths=['{config}/X']\n\
+         inside=['Cache']\nrisk='safe'\n",
+        "test",
+    )
+    .unwrap();
+    rules.validate().unwrap();
+    let base = BaseDirs::rooted_at(h);
+    let profile = base.config.join("X");
+    write(&profile.join("Cache/data"), 9_000);
+    write(&profile.join("Cookies"), 100);
+
+    let mut cfg = ScanConfig::for_home(h);
+    cfg.include_projects = false;
+    cfg.include_caches = false;
+    let look = |cfg: &ScanConfig| scan(&rules, cfg, &base, &AtomicBool::new(false), &|_| {});
+    let r = look(&cfg);
+    let c = find(&r, &profile.join("Cache")).unwrap();
+    assert_eq!(c.kind, CandidateKind::SystemJunk);
+    let out = delete(&fx, &Guard::new(h), &rules, c);
+    assert_eq!(out, Outcome::Deleted);
+    assert!(profile.join("Cookies").exists());
+
+    write(&profile.join("Cache/data"), 9_000);
+    cfg.include_system = false;
+    assert!(find(&look(&cfg), &profile.join("Cache")).is_none());
+}
+
+#[test]
+fn only_what_is_old_is_removed_and_the_folder_stays() {
+    let fx = fixture();
+    let h = &fx.home;
+    let mut rules = RuleSet::parse(
+        "[[cache]]\nid='system.x'\nname='Old'\ngroup='system'\n\
+         paths=['~/tmp','~/tmp/reports']\nolder_than_days=7\nrisk='caution'\n",
+        "test",
+    )
+    .unwrap();
+    rules.validate().unwrap();
+    let tmp = h.join("tmp");
+    for p in ["app/a/b", "single", "new/a", "reports/r1"] {
+        write(&tmp.join(p), 5_000);
+    }
+    let base = BaseDirs::rooted_at(h);
+    let mut cfg = ScanConfig::for_home(h);
+    cfg.include_projects = false;
+    let look = |rules: &RuleSet| scan(rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
+    // Everything was written just now, whatever date it is given.
+    age(&tmp, 60);
+    assert!(find(&look(&rules), &tmp).is_none());
+
+    // No program can make a file look as if it was put here long ago, so let
+    // the limit be now, and one file newer than that.
+    rules.caches[0].older_than_days = Some(0);
+    open_for_times_to_write(&tmp.join("new/a"))
+        .set_modified(SystemTime::now() + Duration::from_secs(86_400))
+        .unwrap();
+    let r = look(&rules);
+    let c = find(&r, &tmp).unwrap();
+    assert!(c.size.reclaimable >= 10_000 && c.size.files == 2, "{c:?}");
+
+    let guard = Guard::new(h);
+    let protected = Guard::new(h).with_protected(&[tmp.join("app")]);
+    delete(&fx, &protected, &rules, c);
+    assert!(tmp.join("app/a/b").exists() && !tmp.join("single").exists());
+
+    assert_eq!(delete(&fx, &guard, &rules, c), Outcome::Deleted);
+    assert!(!tmp.join("app").exists());
+    assert!(tmp.join("new/a").exists());
+    assert!(tmp.join("reports/r1").exists(), "has an entry of its own");
+    let out = delete(&fx, &guard, &rules, c);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+    assert!(tmp.is_dir());
+}
+
+fn open_for_times_to_write(p: &Path) -> fs::File {
+    fs::OpenOptions::new().write(true).open(p).unwrap()
 }

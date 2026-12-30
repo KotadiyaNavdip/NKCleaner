@@ -1012,6 +1012,7 @@ class _Breakdown extends StatelessWidget {
     'Developer caches' => Icons.layers_outlined,
     'AI tools' => Icons.smart_toy_outlined,
     'Installers' => Icons.archive_outlined,
+    'System junk' => Icons.cleaning_services_outlined,
     'flutter' || 'pub' => Icons.flutter_dash,
     'node' || 'npm' || 'yarn' || 'pnpm' => Icons.javascript,
     'xcode' || 'swiftpm' || 'cocoapods' => Icons.apple,

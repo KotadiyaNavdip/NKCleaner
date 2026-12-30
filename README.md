@@ -4,7 +4,7 @@ A cleanup tool for developers, for macOS, Windows and Ubuntu. It finds old build
 output and caches, shows how much space you can get back, and removes only what
 you approve.
 
-![The NKCleaner dashboard after a scan, with 26.7 GB ready to clean](docs/images/dashboard.png)
+![The NKCleaner dashboard after a scan, with 31.4 GB ready to clean](docs/images/dashboard.png)
 
 **[Download](#download)** · **[How to use](#how-to-use)** · **[Full guide](docs/how-to-use.md)**
 
@@ -20,8 +20,11 @@ you approve.
 - **AI tools:** how much disk Claude Code, Claude, ChatGPT, Codex, Gemini,
   Cursor, Antigravity, Ollama and others use, and which of their caches you can
   clean.
+- **System junk:** caches of browsers and apps such as Slack and Discord, old logs
+  and temporary files. Passwords, history, cookies and open tabs are never
+  touched. It also shows the size of your Trash and can empty it.
 - **Installers:** `.dmg`, `.pkg`, `.msi`, `.deb` and other setup files left in
-  Downloads and on the Desktop.
+  Downloads and similar places, and downloads that were never finished.
 
 It also has a few tools:
 
@@ -70,8 +73,8 @@ never removes anything.
 
 ### 2. Check what it found
 
-Open **Projects**, **Caches**, **AI tools** and **Installers** in the menu. Click a project to
-see its folders, and tick or untick what you want to clean. Each item has a
+Open **Projects**, **Caches**, **AI tools**, **System junk** and **Installers**
+in the menu. Click a project to see its folders, and tick or untick what you want to clean. Each item has a
 label:
 
 | Label | Meaning | Selected for you |
@@ -119,8 +122,11 @@ restore items, and common questions.
 
 ## Known limits
 
-- It checks if AI apps, Xcode, VS Code and JetBrains IDEs are open before it
-  cleans their caches. Close other editors and simulators yourself.
+- It checks if browsers, AI apps, Xcode, VS Code and JetBrains IDEs are open
+  before it cleans their caches. Close other editors and simulators yourself.
+- Caches of Safari, Microsoft Teams and Spotify are not covered. Neither is
+  anything that needs an administrator; for some of that, such as old packages
+  on Ubuntu, it shows the size and what to do.
 - For Docker, only the build cache and images without a name can be cleaned, and
   only while Docker is running on your computer.
 

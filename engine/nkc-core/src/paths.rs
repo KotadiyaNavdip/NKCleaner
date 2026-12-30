@@ -26,6 +26,10 @@ pub struct BaseDirs {
     pub config: PathBuf,
     pub downloads: PathBuf,
     pub desktop: PathBuf,
+    pub documents: PathBuf,
+    /// Also look at paths outside these, such as `/var/log`. Not in tests,
+    /// which would find what is on the computer they run on.
+    pub whole_disk: bool,
 }
 
 impl BaseDirs {
@@ -36,6 +40,7 @@ impl BaseDirs {
         let config = dirs::config_dir().unwrap_or_else(|| home.join(".config"));
         let downloads = dirs::download_dir().unwrap_or_else(|| home.join("Downloads"));
         let desktop = dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop"));
+        let documents = dirs::document_dir().unwrap_or_else(|| home.join("Documents"));
         Some(Self {
             home,
             cache,
@@ -43,6 +48,8 @@ impl BaseDirs {
             config,
             downloads,
             desktop,
+            documents,
+            whole_disk: true,
         })
     }
 
@@ -55,6 +62,8 @@ impl BaseDirs {
             config: home.join("Library/Application Support"),
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
+            documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
@@ -68,6 +77,8 @@ impl BaseDirs {
             config: home.join("AppData").join("Roaming"),
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
+            documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
@@ -80,11 +91,17 @@ impl BaseDirs {
             config: home.join(".config"),
             downloads: home.join("Downloads"),
             desktop: home.join("Desktop"),
+            documents: home.join("Documents"),
+            whole_disk: false,
         }
     }
 
     /// The folder a template starts in, and the rest of it.
     fn split<'t>(&self, template: &'t str) -> (PathBuf, &'t str) {
+        if is_absolute(template) {
+            let (drive, rest) = template.split_once('/').unwrap_or((template, ""));
+            return (PathBuf::from(format!("{drive}/")), rest);
+        }
         for (token, base) in [
             ("~", &self.home),
             ("{cache}", &self.cache),
@@ -116,6 +133,9 @@ impl BaseDirs {
 
     /// Like [`Self::resolve`], and with `files` also single files.
     pub(crate) fn find(&self, template: &str, files: bool) -> Vec<PathBuf> {
+        if is_absolute(template) && !self.whole_disk {
+            return vec![];
+        }
         let (base, rest) = self.split(template);
         let mut found = vec![base];
         for part in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {
@@ -129,6 +149,14 @@ impl BaseDirs {
         });
         found
     }
+}
+
+/// Is a template a path such as `/var/log` or `C:/Windows.old`?
+pub(crate) fn is_absolute(template: &str) -> bool {
+    let drive = template.split('/').next().unwrap_or("");
+    let is_drive =
+        drive.len() == 2 && drive.ends_with(':') && drive.as_bytes()[0].is_ascii_alphabetic();
+    template.contains('/') && (drive.is_empty() || is_drive)
 }
 
 /// What in `dir` has a name that matches `pattern`, sorted. Hidden files are

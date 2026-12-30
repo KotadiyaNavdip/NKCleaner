@@ -6,13 +6,23 @@ import '../util/platform.dart';
 import '../widgets/common.dart';
 
 /// Installer files the user downloaded. Nothing here is selected by a scan.
-class InstallersPage extends StatelessWidget {
+class InstallersPage extends StatefulWidget {
   const InstallersPage({super.key});
+
+  @override
+  State<InstallersPage> createState() => _InstallersPageState();
+}
+
+class _InstallersPageState extends State<InstallersPage> {
+  int _minDays = 0;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final items = state.installers;
+    final all = state.installers;
+    final items = _minDays == 0
+        ? all
+        : all.where((c) => isOlderThan(c.modified, _minDays)).toList();
     final unread = state.summary?.unreadableDownloads ?? const [];
     final total = items.fold<int>(0, (a, c) => a + c.reclaimableBytes);
     final cleanable = items.where((c) => c.blocked == null).toList();
@@ -25,7 +35,7 @@ class InstallersPage extends StatelessWidget {
         PageHeader(
           title: 'Installers',
           subtitle: items.isEmpty
-              ? 'Setup files in Downloads and on the Desktop'
+              ? 'Setup files and unfinished downloads'
               : '${items.length} files · ${formatBytes(total)}',
           actions: [
             if (cleanable.isNotEmpty)
@@ -63,8 +73,33 @@ class InstallersPage extends StatelessWidget {
               ),
             ),
           ),
+        if (all.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
+            child: Row(
+              children: [
+                for (final (days, label) in const [
+                  (0, 'All'),
+                  (30, 'Older than 30 days'),
+                  (180, 'Older than 6 months'),
+                ]) ...[
+                  Pill(
+                    label: label,
+                    selected: _minDays == days,
+                    onTap: () => setState(() => _minDays = days),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
         Expanded(
-          child: items.isEmpty
+          child: all.isNotEmpty && items.isEmpty
+              ? const EmptyState(
+                  icon: Icons.filter_alt_off_outlined,
+                  message: 'Nothing that old',
+                )
+              : items.isEmpty
               ? EmptyState(
                   icon: Icons.archive_outlined,
                   message: state.scanning
@@ -77,7 +112,8 @@ class InstallersPage extends StatelessWidget {
                   detail: state.scanning
                       ? null
                       : 'A scan lists files such as .dmg, .pkg, .msi and .deb that '
-                            'are left over after you installed an app.',
+                            'are left over after you installed an app, and '
+                            'downloads that were never finished.',
                   action: state.scanning
                       ? const SizedBox(
                           width: 220,

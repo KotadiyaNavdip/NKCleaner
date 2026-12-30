@@ -14,7 +14,7 @@ use crate::guard::Guard;
 use crate::installers;
 use crate::model::{BlockReason, Candidate, CandidateKind};
 use crate::paths::{is_real_dir, now_unix, BaseDirs};
-use crate::rules::RuleSet;
+use crate::rules::{CacheRule, RuleSet};
 use crate::running::{RunningApps, UsedPaths};
 use crate::size::measure;
 use serde::{Deserialize, Serialize};
@@ -127,7 +127,14 @@ impl Cleaner<'_> {
                         bytes = freed.unwrap_or(bytes);
                         outcome
                     }
-                    None => self.remove(c, opts),
+                    None => match self.rules.cache(&c.rule_id) {
+                        Some(rule) if rule.older_than_days.is_some() => {
+                            let (outcome, freed) = self.remove_old(rule, c, opts, cancel);
+                            bytes = freed;
+                            outcome
+                        }
+                        _ => self.remove(&c.path, opts),
+                    },
                 },
             };
             match &outcome {
@@ -216,7 +223,7 @@ impl Cleaner<'_> {
                 check_unused(&c.path)?;
                 Some(project.clone())
             }
-            CandidateKind::GlobalCache => {
+            CandidateKind::GlobalCache | CandidateKind::SystemJunk => {
                 let rule = self
                     .rules
                     .cache(&c.rule_id)
@@ -244,6 +251,13 @@ impl Cleaner<'_> {
                 if no_folder {
                     return Ok(());
                 }
+                if rule.older_than_days.is_some() {
+                    // The folder stays; what is in it is checked one by one.
+                    return match is_real_dir(&c.path) {
+                        true => Ok(()),
+                        false => Err("path is not a directory".into()),
+                    };
+                }
                 if rule.keep_newest.is_some() {
                     check_unused(&c.path)?;
                 }
@@ -266,14 +280,68 @@ impl Cleaner<'_> {
         Ok(())
     }
 
-    fn remove(&self, c: &Candidate, opts: &CleanOptions) -> Outcome {
+    /// Remove what is old in the folder, and leave the folder. Also returns the
+    /// bytes this freed.
+    fn remove_old(
+        &self,
+        rule: &CacheRule,
+        c: &Candidate,
+        opts: &CleanOptions,
+        cancel: &AtomicBool,
+    ) -> (Outcome, u64) {
+        let used = match UsedPaths::now() {
+            Ok(used) => used,
+            Err(e) => return (Outcome::Skipped(e), 0),
+        };
+        let mut freed = 0;
+        let mut removed = 0;
+        let mut problem = None;
+        for old in rule.old_entries(self.base, &c.path, Some(&used), cancel) {
+            if cancel.load(Relaxed) {
+                break;
+            }
+            let checked = match is_real_dir(&old.path) {
+                true => self.guard.check(&old.path, Some(&c.path)),
+                false => self.guard.check_file(&old.path),
+            };
+            let outcome = match checked {
+                Ok(_) => match nothing_open_in(&old.path, opts) {
+                    true => self.remove(&old.path, opts),
+                    false => Outcome::Failed(IN_USE.into()),
+                },
+                Err(e) => Outcome::Failed(e.to_string()),
+            };
+            match outcome {
+                Outcome::Failed(why) => {
+                    problem.get_or_insert(why);
+                }
+                _ => {
+                    removed += 1;
+                    freed += old.size.reclaimable;
+                }
+            }
+        }
+        let outcome = match (removed, problem) {
+            (0, Some(why)) => Outcome::Failed(why),
+            (0, None) => Outcome::Skipped("nothing old is left in it".into()),
+            // What could not be removed is found again by the next scan.
+            _ => match opts.mode {
+                CleanMode::DryRun => Outcome::WouldRemove,
+                CleanMode::Trash => Outcome::Trashed,
+                CleanMode::Delete => Outcome::Deleted,
+            },
+        };
+        (outcome, freed)
+    }
+
+    fn remove(&self, path: &Path, opts: &CleanOptions) -> Outcome {
         match opts.mode {
             CleanMode::DryRun => Outcome::WouldRemove,
-            CleanMode::Trash => match move_to_trash(&c.path) {
+            CleanMode::Trash => match move_to_trash(path) {
                 Ok(()) => Outcome::Trashed,
                 Err(e) => Outcome::Failed(e),
             },
-            CleanMode::Delete => match delete(c) {
+            CleanMode::Delete => match delete(path) {
                 Ok(()) => Outcome::Deleted,
                 Err(e) => Outcome::Failed(delete_error(&e)),
             },
@@ -288,10 +356,23 @@ fn check_unused(p: &Path) -> Result<(), String> {
     }
 }
 
-fn delete(c: &Candidate) -> std::io::Result<()> {
-    match is_real_dir(&c.path) {
-        true => std::fs::remove_dir_all(&c.path),
-        false => std::fs::remove_file(&c.path),
+/// Windows removes a folder file by file until it meets one that is open, and
+/// so leaves half of it. It does not rename a folder with an open file in it,
+/// which tells beforehand.
+fn nothing_open_in(p: &Path, opts: &CleanOptions) -> bool {
+    if !cfg!(windows) || opts.mode != CleanMode::Delete || !is_real_dir(p) {
+        return true;
+    }
+    let mut name = p.file_name().unwrap_or_default().to_os_string();
+    name.push(".nkcleaner");
+    let other = p.with_file_name(name);
+    !other.exists() && std::fs::rename(p, &other).is_ok() && std::fs::rename(&other, p).is_ok()
+}
+
+fn delete(p: &Path) -> std::io::Result<()> {
+    match is_real_dir(p) {
+        true => std::fs::remove_dir_all(p),
+        false => std::fs::remove_file(p),
     }
 }
 

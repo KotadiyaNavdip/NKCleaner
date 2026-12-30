@@ -52,7 +52,9 @@ regen = "Rebuilt by Xcode on next build"
 # quit_first = ["Cursor"]                                  # skip while this app runs
 # inside = ["caches", "index"]                             # clean only these folders in each path
 # keep_newest = 2                                          # keep the 2 folders changed last
-# files = true                                             # the * finds single files too
+# files = true                                             # the paths can be single files too
+# older_than_days = 30                                     # clean only what is old in the folder
+# group = "system"                                         # list it on the System junk page
 # report_only = true                                       # show its size, never clean it
 ```
 
@@ -65,6 +67,14 @@ example, keep earlier versions of your files next to their caches.
 `keep_newest` is for old versions. It needs a `*` at the end of every path, and
 counts separately in each folder. A version that a link next to it or in
 `~/.local/bin` points to is kept as well, and so is one that is running.
+
+`older_than_days` is for folders such as `Temp`. The folder stays, and each thing
+directly in it goes only if nothing in it was changed or put there for that many
+days, and no running program uses it.
+
+`group = "system"` lists the rule on the System junk page. There, `regen` is shown
+as it is, and the first part of the `id` picks the section: `browser`, `app`,
+`system` or `storage`.
 
 `report_only` is for things that take a lot of space but must be removed in
 another way, such as Android emulators. `regen` then says how. It works for
@@ -93,6 +103,8 @@ Each path must start with one of these:
 | `{cache}`  | `~/Library/Caches`              | `%LOCALAPPDATA%` | `~/.cache`       |
 | `{local}`  | `~/Library/Application Support` | `%LOCALAPPDATA%` | `~/.local/share` |
 | `{config}` | `~/Library/Application Support` | `%APPDATA%`      | `~/.config`      |
+
+Only a `report_only` rule can also start with `/` or a drive such as `C:/`.
 
 Electron apps such as VS Code and Cursor keep their data in `{config}`. The last
 part of a path can contain one `*`, such as `{cache}/Google/AndroidStudio*`.

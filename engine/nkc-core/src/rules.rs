@@ -2,16 +2,21 @@
 //! binary, and users can add their own files to extend or override them.
 
 use crate::model::Risk;
+use crate::old::{holds_one_of, old_entries, OldEntry};
 use crate::paths::{
-    canonical, canonical_or_same, current_os, is_real_dir, is_within, matching, BaseDirs,
+    canonical, canonical_or_same, current_os, is_absolute, is_real_dir, is_within, matching,
+    now_unix, BaseDirs,
 };
+use crate::running::UsedPaths;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 const BUILTIN_PROJECTS: &str = include_str!("../rules/projects.toml");
 const BUILTIN_CACHES: &str = include_str!("../rules/caches.toml");
 const BUILTIN_AI_TOOLS: &str = include_str!("../rules/ai_tools.toml");
+const BUILTIN_SYSTEM: &str = include_str!("../rules/system.toml");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Artifact {
@@ -121,10 +126,21 @@ impl From<QuitAppToml> for QuitApp {
     }
 }
 
+/// Where a cache is listed. Those of AI tools name their `tool` instead.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Group {
+    #[default]
+    Dev,
+    System,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct CacheRule {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub group: Group,
     #[serde(default)]
     pub os: Vec<String>,
     /// Empty only for a `command` that cleans something without a folder of
@@ -139,7 +155,11 @@ pub struct CacheRule {
     /// ones changed last. Those that a link points to are kept as well.
     #[serde(default)]
     pub keep_newest: Option<usize>,
-    /// The `*` also finds single files.
+    /// Clean only what lies in the folder and did not change for this many
+    /// days. The folder itself stays.
+    #[serde(default)]
+    pub older_than_days: Option<u64>,
+    /// The paths can also be single files.
     #[serde(default)]
     pub files: bool,
     /// Show how much space it takes, and never clean it.
@@ -187,6 +207,30 @@ impl CacheRule {
             })
             .filter(|p| seen.insert(canonical_or_same(p)))
             .collect()
+    }
+
+    /// For a rule with `older_than_days`: what can go in `dir`, one of its
+    /// folders. Leaves out what is in use, and its other folders.
+    pub(crate) fn old_entries(
+        &self,
+        base: &BaseDirs,
+        dir: &Path,
+        used: Option<&UsedPaths>,
+        cancel: &AtomicBool,
+    ) -> Vec<OldEntry> {
+        let Some(days) = self.older_than_days else {
+            return vec![];
+        };
+        let others: Vec<PathBuf> = self
+            .resolve(base)
+            .iter()
+            .map(|p| canonical_or_same(p))
+            .collect();
+        let keep = |p: &Path| {
+            used.is_some_and(|u| u.within(p)) || holds_one_of(&canonical_or_same(p), &others)
+        };
+        let before = now_unix() - (days as i64).saturating_mul(86_400);
+        old_entries(dir, before, &keep, cancel)
     }
 }
 
@@ -316,6 +360,7 @@ impl RuleSet {
             Self::parse(BUILTIN_PROJECTS, "projects.toml").expect("built-in projects.toml");
         set.merge(Self::parse(BUILTIN_CACHES, "caches.toml").expect("built-in caches.toml"));
         set.merge(Self::parse(BUILTIN_AI_TOOLS, "ai_tools.toml").expect("built-in ai_tools.toml"));
+        set.merge(Self::parse(BUILTIN_SYSTEM, "system.toml").expect("built-in system.toml"));
         set.validate().expect("built-in rules are valid");
         set
     }
@@ -424,17 +469,30 @@ impl RuleSet {
             if c.report_only && c.command.is_some() {
                 return Err(bad(&c.id, "report_only cannot have a command"));
             }
+            if c.group == Group::System && c.tool.is_some() {
+                return Err(bad(&c.id, "a cache of a tool cannot be in a group"));
+            }
+            if c.older_than_days.is_some_and(|d| d == 0 || d > 3650)
+                || c.older_than_days.is_some()
+                    && (c.command.is_some() || c.keep_newest.is_some() || c.files || c.report_only)
+            {
+                return Err(bad(
+                    &c.id,
+                    "older_than_days must be 1 to 3650, without command, keep_newest, files or report_only",
+                ));
+            }
             for t in &c.paths {
-                check_template(&c.id, t)?;
+                // What is only measured can be anywhere.
+                match c.report_only && is_absolute(t) {
+                    true => check_names(&c.id, t)?,
+                    false => check_template(&c.id, t)?,
+                }
                 let ends_open = t
                     .rsplit(['/', '\\'])
                     .next()
                     .is_some_and(|n| n.contains('*'));
-                if (c.keep_newest.is_some() || c.files) && !ends_open {
-                    return Err(bad(
-                        &c.id,
-                        "keep_newest and files need a * at the end of every path",
-                    ));
+                if c.keep_newest.is_some() && !ends_open {
+                    return Err(bad(&c.id, "keep_newest needs a * at the end of every path"));
                 }
             }
             if c.inside.iter().any(|n| {
@@ -515,6 +573,15 @@ fn check_template(id: &str, t: &str) -> Result<(), RuleError> {
             "path {t:?} must start with ~/, {{cache}}/, {{local}}/ or {{config}}/"
         )));
     }
+    check_names(id, t)
+}
+
+/// The part of a path template after the folder it starts in.
+fn check_names(id: &str, t: &str) -> Result<(), RuleError> {
+    let bad = |problem: String| RuleError::Invalid {
+        id: id.to_string(),
+        problem,
+    };
     let rest = t.split_once('/').map(|x| x.1).unwrap_or("");
     if rest.split(['/', '\\']).any(|s| s == ".." || s == ".") || rest.trim_matches('/').is_empty() {
         return Err(bad(format!("path {t:?} must name a folder below its base")));
@@ -725,7 +792,9 @@ mod tests {
             "inside=['']",
             "keep_newest=1",
             "command=[]",
-            "files=true",
+            "older_than_days=0",
+            "older_than_days=9\nfiles=true",
+            "older_than_days=9\ncommand=['x']",
             "report_only=true\ncommand=['x']",
         ] {
             let toml =
@@ -815,7 +884,7 @@ mod tests {
             .collect();
         assert!(on_os.len() > 20);
         for c in &on_os {
-            for t in &c.paths {
+            for t in c.paths.iter().filter(|t| !is_absolute(t)) {
                 for version in ["2026.1", "2026.2", "2026.3"] {
                     // Versions are the last `*`.
                     let t = match t.rsplit_once('*') {
@@ -833,12 +902,21 @@ mod tests {
         let guard = crate::guard::Guard::new(&base.home);
         for c in &on_os {
             let found = c.resolve(base);
-            let no_folder = c.paths.is_empty();
-            assert_eq!(found.is_empty(), no_folder, "{} finds {found:?}", c.id);
+            let no_folder = c.paths.iter().all(|t| is_absolute(t));
+            if !no_folder || c.paths.is_empty() {
+                assert_eq!(found.is_empty(), no_folder, "{} finds {found:?}", c.id);
+            }
             if c.report_only {
                 continue;
             }
             for p in found {
+                if c.older_than_days.is_some() {
+                    // The folder stays. What is in it can go.
+                    let old = p.join("something");
+                    std::fs::create_dir_all(&old).unwrap();
+                    assert_eq!(guard.check(&old, Some(&p)).err(), None, "{}: {p:?}", c.id);
+                    continue;
+                }
                 assert_eq!(guard.check(&p, None).err(), None, "{}: {p:?}", c.id);
                 for keep in installed {
                     assert!(!keep.starts_with(&p), "{} would remove {keep:?}", c.id);
@@ -870,6 +948,10 @@ mod tests {
                 local.join("Packages/Claude_x/LocalCache"),
                 local.join("Microsoft/Credentials"),
                 local.join("Mozilla/Firefox/Profiles"),
+                local.join("Google/Chrome/User Data/Default/Network"),
+                local.join("Google/Chrome/User Data/Default/Service Worker"),
+                local.join("Microsoft/Edge/User Data/Default/Local Storage"),
+                home.join("AppData/Roaming/discord/Local Storage"),
                 local.join("pypoetry/Cache/virtualenvs"),
                 local.join("deno/location_data"),
                 home.join("AppData/Roaming/VSCodium/User"),
@@ -903,6 +985,10 @@ mod tests {
                 home.join(".cargo/bin"),
                 home.join(".npm/_logs"),
                 home.join("snap/code/current"),
+                home.join("snap/firefox/common/.mozilla/firefox"),
+                home.join(".mozilla/firefox"),
+                home.join(".config/google-chrome/Default"),
+                home.join(".var/app/com.google.Chrome/config"),
             ],
         );
     }
@@ -918,7 +1004,9 @@ mod tests {
             &[
                 caches.join("JetBrains/IntelliJIdea2026.1/LocalHistory"),
                 caches.join("Google/AndroidStudio2026.1/LocalHistory"),
-                caches.join("Google/Chrome"),
+                home.join("Library/Application Support/Google/Chrome/Default"),
+                home.join("Library/Application Support/Slack/Local Storage"),
+                home.join("Library/Application Support/Linear/IndexedDB"),
                 caches.join("Homebrew/api"),
                 home.join("Library/pnpm/global"),
                 caches.join("pypoetry/virtualenvs"),
@@ -929,6 +1017,29 @@ mod tests {
                 home.join("Library/Application Support/Claude/config"),
             ],
         );
+    }
+
+    #[test]
+    fn only_a_rule_that_just_measures_can_name_any_path() {
+        let set = |path: &str, extra: &str| {
+            let toml =
+                format!("[[cache]]\nid='c'\nname='c'\npaths=['{path}']\nrisk='review'\n{extra}\n");
+            RuleSet::parse(&toml, "t").unwrap().validate()
+        };
+        for path in ["/var/log/journal", "C:/Windows.old"] {
+            assert!(set(path, "report_only=true").is_ok(), "{path}");
+            assert!(set(path, "").is_err(), "{path}");
+        }
+        for path in ["/", "C:/", "/var/../etc", "var/log", "/*/x"] {
+            assert!(set(path, "report_only=true").is_err(), "{path}");
+        }
+        let t = tempfile::tempdir().unwrap();
+        let dir = crate::paths::canonical(t.path()).unwrap();
+        let template = dir.to_str().unwrap().replace('\\', "/");
+        let mut base = BaseDirs::rooted_at(&dir);
+        assert!(base.resolve(&template).is_empty(), "not in tests");
+        base.whole_disk = true;
+        assert_eq!(base.resolve(&template), [dir]);
     }
 
     #[test]

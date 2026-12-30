@@ -9,6 +9,7 @@ use nkc_core::paths::{wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::trash_can;
 use nkc_core::{BlockReason, Candidate, CandidateKind, Risk};
 use std::io::Write;
 use std::path::PathBuf;
@@ -46,7 +47,8 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = RiskArg::Safe)]
         max_risk: RiskArg,
         /// Only these ecosystems / cache groups (e.g. flutter,node,xcode).
-        /// Installer files need `--only installer --max-risk review`.
+        /// Installer files need `--only installer --max-risk review`, unfinished
+        /// downloads `--only unfinished_download --max-risk review`.
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
         /// Also clean projects changed within --min-age-days.
@@ -70,6 +72,14 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Show what is in the Trash or Recycle Bin, or empty it.
+    Trash {
+        /// Remove everything in it for good. Asks for --yes as well.
+        #[arg(long)]
+        empty: bool,
+        #[arg(long, requires = "empty")]
+        yes: bool,
+    },
     /// Show disk volumes and free space.
     Volumes,
     /// List the active rules.
@@ -89,7 +99,10 @@ struct ScanArgs {
     /// Skip global developer caches.
     #[arg(long)]
     no_caches: bool,
-    /// Skip installer files in Downloads and on the Desktop.
+    /// Skip browser and app caches, logs and temporary files.
+    #[arg(long)]
+    no_system: bool,
+    /// Skip installer files and unfinished downloads.
     #[arg(long)]
     no_installers: bool,
     /// Skip project artifacts.
@@ -220,6 +233,7 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Disk { path, json } => disk(path, json)?,
+        Cmd::Trash { empty, yes } => trash(empty, yes)?,
         Cmd::Volumes => {
             for v in nkc_core::volumes() {
                 let used = v.total_bytes.saturating_sub(v.available_bytes);
@@ -283,6 +297,26 @@ fn main() -> Result<()> {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+fn trash(empty: bool, yes: bool) -> Result<()> {
+    let info = trash_can::info().map_err(anyhow::Error::msg)?;
+    println!("{} items, {}", info.items, human(info.bytes));
+    if !empty || info.items == 0 {
+        return Ok(());
+    }
+    if !yes {
+        println!("Add --yes to remove them for good. Nobody can restore them after that.");
+        return Ok(());
+    }
+    let protected = Settings::load(&settings_file(&dirs_home()?))?.protected;
+    let done = trash_can::empty(&protected, &AtomicBool::new(false), default_audit_log())
+        .map_err(anyhow::Error::msg)?;
+    println!("Freed {}.", human(done.bytes));
+    if let Some(problem) = done.problem {
+        bail!("{} items are still there: {problem}", done.left);
     }
     Ok(())
 }
@@ -386,6 +420,7 @@ impl Ctx {
         cfg.min_age_days = a.min_age_days;
         cfg.include_caches = !a.no_caches;
         cfg.include_projects = !a.no_projects;
+        cfg.include_system = !a.no_system;
         cfg.include_installers = !a.no_installers;
         let report = scan(
             &self.rules,
@@ -459,6 +494,7 @@ fn print_report(r: &ScanReport, base: &BaseDirs, min_bytes: u64) {
         c.kind == CandidateKind::GlobalCache && c.tool.is_none()
     });
     section("AI TOOL CACHES", &|c| c.tool.is_some());
+    section("SYSTEM JUNK", &|c| c.kind == CandidateKind::SystemJunk);
     section("INSTALLERS", &|c| c.kind == CandidateKind::Installer);
     for p in &r.unreadable_downloads {
         println!(

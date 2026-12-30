@@ -91,7 +91,7 @@ class SettingsPage extends StatelessWidget {
         _Section(
           title: 'What to scan',
           icon: Icons.tune,
-          description: 'Projects, caches and installers',
+          description: 'Projects, caches, system junk and installers',
           child: Column(
             children: [
               SwitchListTile(
@@ -108,8 +108,19 @@ class SettingsPage extends StatelessWidget {
                     state.updateOptions((o) => o.copyWith(includeCaches: v)),
               ),
               SwitchListTile(
-                title: const Text('Installer files'),
-                subtitle: const Text('In Downloads and on the Desktop'),
+                title: const Text('System junk'),
+                subtitle: const Text(
+                  'Browser and app caches, old logs and temporary files',
+                ),
+                value: o.includeSystem,
+                onChanged: (v) =>
+                    state.updateOptions((o) => o.copyWith(includeSystem: v)),
+              ),
+              SwitchListTile(
+                title: const Text('Installers and unfinished downloads'),
+                subtitle: const Text(
+                  'In Downloads, Documents, your home folder and on the Desktop',
+                ),
                 value: o.includeInstallers,
                 onChanged: (v) => state.updateOptions(
                   (o) => o.copyWith(includeInstallers: v),

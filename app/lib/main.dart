@@ -11,6 +11,7 @@ import 'features/projects.dart';
 import 'features/review.dart';
 import 'features/settings.dart';
 import 'features/status.dart';
+import 'features/system_junk.dart';
 import 'src/rust/api/engine.dart' show openFullDiskAccessSettings;
 import 'src/rust/frb_generated.dart';
 import 'state/app_state.dart';
@@ -91,6 +92,7 @@ class Shell extends StatelessWidget {
                         AppPage.projects => const ProjectsPage(),
                         AppPage.caches => const CachesPage(),
                         AppPage.aiTools => const AiToolsPage(),
+                        AppPage.systemJunk => const SystemJunkPage(),
                         AppPage.installers => const InstallersPage(),
                         AppPage.review => const ReviewPage(),
                         AppPage.disk => const DiskPage(),
@@ -144,6 +146,12 @@ class _Sidebar extends StatelessWidget {
               Icons.smart_toy_outlined,
               Icons.smart_toy,
               'AI tools',
+            ),
+            (
+              AppPage.systemJunk,
+              Icons.cleaning_services_outlined,
+              Icons.cleaning_services,
+              'System junk',
             ),
             (
               AppPage.installers,

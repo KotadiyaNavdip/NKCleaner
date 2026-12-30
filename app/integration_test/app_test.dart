@@ -80,7 +80,13 @@ void main() {
 
     final state = AppState(settingsFile: settingsFile);
     state.updateOptions(
-      (o) => o.copyWith(roots: [root], excludes: [], includeCaches: false),
+      (o) => o.copyWith(
+        roots: [root],
+        excludes: [],
+        includeCaches: false,
+        includeSystem: false,
+        includeInstallers: false,
+      ),
     );
     await tester.pumpWidget(NKCleanerApp(state: state));
     await tester.pumpAndSettle();
@@ -101,6 +107,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('demo_app'), findsOneWidget);
 
+    // This really deletes: never anything but the fixture.
+    expect(state.selected.where((p) => !p.startsWith(root)), isEmpty);
     state.setMethod(CleanMethod.delete);
     state.clean();
     await pumpUntil(tester, () => state.lastFreed != null);
@@ -301,6 +309,15 @@ void main() {
       expect(find.text('No AI tools found'), findsOneWidget);
     } else {
       expect(find.text(state.aiTools.first.name), findsWidgets);
+    }
+
+    // Nothing is emptied or cleaned here either.
+    state.go(AppPage.systemJunk);
+    await pumpUntil(tester, () => state.trash != null);
+    expect(find.textContaining(trashName), findsWidgets);
+    for (final c in state.systemJunk) {
+      expect(c.tool, isNull);
+      if (c.reportOnly) expect(state.selected, isNot(contains(c.path)));
     }
   });
 }

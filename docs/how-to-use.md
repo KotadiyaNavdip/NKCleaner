@@ -13,10 +13,11 @@ projects. On Windows, the Trash is called the Recycle Bin.
 
 ## Your first cleanup
 
-1. Close your editors, simulators and AI apps, so none of their files are in use.
+1. Close your editors, simulators, browsers and AI apps, so none of their files are
+   in use.
 2. Open NKCleaner and click **Scan** on the Dashboard.
-3. Look through **Projects**, **Caches** and **AI tools**. Safe items are
-   already ticked. Untick anything you want to keep.
+3. Look through **Projects**, **Caches**, **AI tools** and **System junk**. Safe
+   items are already ticked. Untick anything you want to keep.
 4. Open **Review**, leave **Move to Trash** on, and click **Clean**.
 5. Confirm with **Move to Trash**.
 6. Open a project or two and check that they still build. Then empty the Trash.
@@ -91,14 +92,42 @@ of Claude Code. The newest version and the one in use always stay. Chat and sess
 history is marked **Review** and is never selected for you: once it is gone, you
 can't open those sessions again.
 
+### System junk
+
+![The System junk page](images/system-junk.png)
+
+What browsers, other apps and the system leave behind.
+
+- **Browsers and apps:** only the cache, which they download again. Passwords,
+  history, cookies, extensions and open tabs are never touched. Close the app
+  first; while it is running, its items are skipped.
+- **Logs and temporary files:** only what did not change for a while: 30 days for
+  logs, 7 days for temporary files and crash reports on Windows. Newer files
+  stay.
+- **Large items to clean up yourself:** only shown, such as iPhone backups, the
+  previous version of Windows or packages Ubuntu downloaded. The line under the
+  name says how to remove them.
+
+The card at the top shows how much is in your Trash. **Empty Trash** removes
+everything in it for good, also what you put there yourself. It is never part of
+a cleanup and always asks first. On macOS it needs
+[Full Disk Access](#full-disk-access-on-macos). On Windows it empties the Recycle
+Bin of every drive. On Ubuntu it leaves the Trash of other disks alone.
+
 ### Installers
 
 ![The Installers page](images/installers.png)
 
-Setup files and disk images in your Downloads folder and on your Desktop, and in
-the folders directly inside them: `.dmg`, `.pkg`, `.iso`, `.msi`, `.deb` and
-similar. An `.exe` is listed only if its name contains "setup" or "install", but not
-"uninstall".
+Setup files and disk images in Downloads, in Documents and on your Desktop, in the
+folders directly inside them, and in your home folder itself: `.dmg`, `.pkg`,
+`.iso`, `.msi`, `.deb` and similar. An `.exe` is listed only if its name contains
+"setup" or "install", but not "uninstall". A `.zip` is listed only if there is
+nothing but an app or an installer in it.
+
+Downloads that a browser never finished, such as `.crdownload` and `.part` files,
+are listed once nothing was added to them for 7 days.
+
+The buttons at the top show only older files.
 None are selected for you, because a file you downloaded may not be available
 any more. Apps you installed keep working without them.
 
@@ -205,7 +234,7 @@ app, it is back on **Move to Trash**.
   inside them, such as those in `~/Library`, are still listed under **Caches**.
 - **Safety:** how many days a project counts as recent after an edit, and the git check.
   Leave the git check on.
-- **What to scan:** projects, caches and installers.
+- **What to scan:** projects, caches, system junk and installers.
 - **Custom rules:** teach NKCleaner about new folders. See
   [Writing rules](rules.md).
 
@@ -224,7 +253,9 @@ for the item, for example `flutter pub get` or `npm install`.
 macOS hides some folders from apps. NKCleaner works without Full Disk Access, but
 it may miss some caches. To turn it on, click **Full Disk Access** at the bottom
 of the menu, turn on NKCleaner in System Settings, then open NKCleaner again.
-NKCleaner measures files and never reads what is in your documents or code.
+NKCleaner measures files and never reads what is in your documents or code. In a
+`.zip` in the folders it searches for installers, it reads only the names of the
+files.
 
 ## Common questions
 

@@ -10,7 +10,8 @@ use the app, see the [README](../README.md) and the
 engine/                 Rust workspace
   nkc-core/             scanner, rules, sizing, safety guard, cleaner
     rules/*.toml        built-in rules (embedded into the binary);
-                        ai_tools.toml has the AI tool rules
+                        ai_tools.toml has the AI tool rules and
+                        system.toml the System junk page
   nkc-cli/              `nkc` command-line tool
 app/                    Flutter desktop app (macOS / Windows / Linux)
   rust/                 flutter_rust_bridge crate wrapping nkc-core
@@ -54,9 +55,10 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
 3. **Size.** It measures space used on disk. A hard-linked file is counted
    once, and counts as reclaimable only when no link to it remains outside the
    folder. pnpm stores rely on this.
-4. **Installers.** It lists installer files in Downloads and on the Desktop
-   (`installers.rs`). These are not rules: they are single files, always marked
-   for review, and removed only if the file is still the one the scan saw.
+4. **Installers.** It lists installer files and unfinished downloads in
+   Downloads and similar folders (`installers.rs`). These are not rules: they are
+   single files, always marked for review, and removed only if the file is still
+   the one the scan saw.
 5. **Review.** Safe items are selected for you. Caution items, review items
    and recent projects are not.
 6. **Clean.** For every item it checks again that the rule still matches, the
@@ -73,6 +75,13 @@ Settings are in `~/.config/nkcleaner/settings.json` on every system, next to the
 user's `rules/` folder. If either cannot be read, nothing is cleaned: they can
 list things to keep. The command-line tool uses the protected folders and rules
 from there too, but not the other settings.
+
+Browser profiles are off limits. On Windows the cache is inside the profile, so
+the guard has a fixed list of cache folders that may go (`CACHES_IN_AREAS`). A
+rule cannot add to it.
+
+`trash_can.rs` measures and empties the Trash. It is not part of the scan or of a
+cleanup, and only runs after a question of its own.
 
 The Disk page does not use the scan or the rules. `explore.rs` measures one
 folder into a tree in memory, and only paths in that tree can be moved to the
@@ -102,6 +111,7 @@ cargo run --release -p nkc-cli -- clean ~/Documents         # dry run
 cargo run --release -p nkc-cli -- clean ~/Documents --max-risk caution --only flutter,node --yes
 cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # installer files
 cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up space; view only
+cargo run --release -p nkc-cli -- trash                     # what is in it; --empty --yes empties it
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
 cargo run --release -p nkc-cli -- doctor                    # what it finds on this computer

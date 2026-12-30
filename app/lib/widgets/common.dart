@@ -466,8 +466,7 @@ class CandidateTile extends StatelessWidget {
         'Project changed ${formatAge(item.projectModified)}',
       if (item.command != null)
         'Runs `${item.command}` (size is an upper bound)',
-      if (item.regen != null && !item.reportOnly)
-        'Comes back with: ${item.regen}',
+      if (item.regen != null && !item.reportOnly) comesBack(item),
       if (item.kind == ItemKind.installer && !blocked) ...[
         shortPath(parentPath(item.path), state.home),
         'Changed ${formatAge(item.modified)}',
@@ -548,6 +547,62 @@ class CandidateTile extends StatelessWidget {
   }
 }
 
+/// A small button that is on or off, for filters.
+class Pill extends StatelessWidget {
+  const Pill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Onyx.gold.withValues(alpha: 0.14) : Onyx.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: selected ? Onyx.gold.withValues(alpha: 0.35) : Onyx.border,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? Onyx.gold : Onyx.textMuted,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: selected ? Onyx.gold : Onyx.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Marks a project that was changed lately.
 class RecentTag extends StatelessWidget {
   const RecentTag({super.key});
@@ -558,6 +613,16 @@ class RecentTag extends StatelessWidget {
         'You changed this project lately, so nothing in it is selected for you',
     child: Tag('Recent', color: Onyx.amber, icon: Icons.schedule),
   );
+}
+
+/// How [item] comes back, in words.
+String comesBack(CandidateItem item) {
+  final regen = item.regen ?? '';
+  const never = 'Not regenerable: ';
+  if (regen.startsWith(never)) {
+    return 'Does not come back: ${regen.substring(never.length)}';
+  }
+  return item.kind == ItemKind.systemJunk ? regen : 'Comes back with: $regen';
 }
 
 /// The title of [item] in a list with [items]. Those that share a label get

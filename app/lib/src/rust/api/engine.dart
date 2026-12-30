@@ -57,6 +57,13 @@ Stream<CleanUpdate> clean({
 
 void cancelClean() => RustLib.instance.api.crateApiEngineCancelClean();
 
+Future<TrashState> trashState() =>
+    RustLib.instance.api.crateApiEngineTrashState();
+
+/// Remove everything in the Trash for good. The app asks the user first.
+Future<EmptiedTrash> emptyTrash() =>
+    RustLib.instance.api.crateApiEngineEmptyTrash();
+
 Future<List<Volume>> volumes() => RustLib.instance.api.crateApiEngineVolumes();
 
 /// Measure everything in a folder. Ends without a `root` if cancelled.
@@ -516,6 +523,28 @@ class DiskProgress {
           root == other.root;
 }
 
+class EmptiedTrash {
+  final PlatformInt64 bytes;
+
+  /// Items that could not be removed, and why the first of them could not.
+  final PlatformInt64 left;
+  final String? problem;
+
+  const EmptiedTrash({required this.bytes, required this.left, this.problem});
+
+  @override
+  int get hashCode => bytes.hashCode ^ left.hashCode ^ problem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EmptiedTrash &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          left == other.left &&
+          problem == other.problem;
+}
+
 class HistoryEntry {
   final PlatformInt64 timestamp;
   final String path;
@@ -559,7 +588,16 @@ class HistoryEntry {
           detail == other.detail;
 }
 
-enum ItemKind { projectArtifact, globalCache, installer }
+enum ItemKind {
+  projectArtifact,
+  globalCache,
+
+  /// What browsers, other apps and the system leave behind.
+  systemJunk,
+
+  /// An installer or an unfinished download.
+  installer,
+}
 
 class ProcessItem {
   final PlatformInt64 pid;
@@ -641,6 +679,7 @@ class ScanOptions {
   final int minAgeDays;
   final bool includeProjects;
   final bool includeCaches;
+  final bool includeSystem;
   final bool includeInstallers;
   final bool checkGit;
 
@@ -651,6 +690,7 @@ class ScanOptions {
     required this.minAgeDays,
     required this.includeProjects,
     required this.includeCaches,
+    required this.includeSystem,
     required this.includeInstallers,
     required this.checkGit,
   });
@@ -663,6 +703,7 @@ class ScanOptions {
       minAgeDays.hashCode ^
       includeProjects.hashCode ^
       includeCaches.hashCode ^
+      includeSystem.hashCode ^
       includeInstallers.hashCode ^
       checkGit.hashCode;
 
@@ -677,6 +718,7 @@ class ScanOptions {
           minAgeDays == other.minAgeDays &&
           includeProjects == other.includeProjects &&
           includeCaches == other.includeCaches &&
+          includeSystem == other.includeSystem &&
           includeInstallers == other.includeInstallers &&
           checkGit == other.checkGit;
 }
@@ -859,6 +901,29 @@ class ToolUsageItem {
           paths == other.paths &&
           physicalBytes == other.physicalBytes &&
           files == other.files;
+}
+
+/// What is in the Trash or Recycle Bin.
+class TrashState {
+  final PlatformInt64 items;
+  final PlatformInt64 bytes;
+
+  /// Why it cannot be looked into, if so.
+  final String? problem;
+
+  const TrashState({required this.items, required this.bytes, this.problem});
+
+  @override
+  int get hashCode => items.hashCode ^ bytes.hashCode ^ problem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TrashState &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          bytes == other.bytes &&
+          problem == other.problem;
 }
 
 class Volume {

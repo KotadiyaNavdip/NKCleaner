@@ -177,6 +177,50 @@ const _caches = <(String, String, String, RiskLevel, int, String)>[
   ),
 ];
 
+/// The same for system junk.
+const _systemJunk = <(String, String, String, RiskLevel, int, String)>[
+  (
+    'browser.chrome',
+    'Chrome cache',
+    'Library/Caches/Google/Chrome',
+    _safe,
+    3240,
+    'Pages load from the internet again; quit Chrome first',
+  ),
+  (
+    'browser.firefox',
+    'Firefox cache',
+    'Library/Caches/Firefox',
+    _safe,
+    870,
+    'Pages load from the internet again; quit Firefox first',
+  ),
+  (
+    'app.slack',
+    'Slack cache',
+    'Library/Application Support/Slack/Cache',
+    _safe,
+    640,
+    'Slack downloads it again; quit Slack first',
+  ),
+  (
+    'system.logs',
+    'App logs older than 30 days',
+    'Library/Logs',
+    _review,
+    310,
+    'Not regenerable: only useful to look into an old problem',
+  ),
+  (
+    'storage.ios_backups',
+    'iPhone and iPad backups',
+    'Library/Application Support/MobileSync/Backup',
+    _review,
+    18600,
+    'Remove old ones in Finder: select the device, then Manage Backups',
+  ),
+];
+
 /// Name, folder, days since it was downloaded, size in MB.
 const _installers = <(String, String, int, int)>[
   ('ubuntu-24.04-desktop-arm64.iso', 'Downloads', 214, 2870),
@@ -265,6 +309,7 @@ class _SampleEngine implements RustLibApi {
     minAgeDays: 7,
     includeProjects: true,
     includeCaches: true,
+    includeSystem: true,
     includeInstallers: true,
     checkGit: true,
   );
@@ -456,6 +501,10 @@ class _SampleEngine implements RustLibApi {
   ];
 
   @override
+  Future<TrashState> crateApiEngineTrashState() async =>
+      const TrashState(items: 14, bytes: 5230 * _mb);
+
+  @override
   Future<List<HistoryEntry>> crateApiEngineHistory({
     required int limit,
   }) async => [
@@ -514,6 +563,19 @@ class _SampleEngine implements RustLibApi {
         _cache(id, label, path, risk, megabytes, regen),
       );
     }
+    for (final (id, label, path, risk, megabytes, regen) in _systemJunk) {
+      yield ScanUpdate.candidate(
+        _cache(
+          id,
+          label,
+          path,
+          risk,
+          megabytes,
+          regen,
+          kind: ItemKind.systemJunk,
+        ),
+      );
+    }
     for (final (name, folder, days, megabytes) in _installers) {
       yield ScanUpdate.candidate(
         CandidateItem(
@@ -552,7 +614,7 @@ class _SampleEngine implements RustLibApi {
     yield const ScanUpdate.done(
       ScanSummary(
         projects: 8,
-        candidates: 22,
+        candidates: 27,
         dirsScanned: 48210,
         unreadableDirs: 0,
         unreadableDownloads: [],
@@ -572,9 +634,10 @@ class _SampleEngine implements RustLibApi {
     int megabytes,
     String regen, {
     String? tool,
+    ItemKind kind = ItemKind.globalCache,
   }) => CandidateItem(
     path: '$_home/$path',
-    kind: ItemKind.globalCache,
+    kind: kind,
     ruleId: id,
     ecosystem: id.split('.').first,
     label: label,
@@ -584,7 +647,8 @@ class _SampleEngine implements RustLibApi {
     files: megabytes * 2,
     projectDirty: false,
     recent: false,
-    reportOnly: false,
+    reportOnly: id.startsWith('storage.'),
+    blocked: id.startsWith('storage.') ? 'shown for information only' : null,
     regen: regen,
     tool: tool,
   );
@@ -648,6 +712,8 @@ void main() {
     await save('caches');
     state.go(AppPage.aiTools);
     await save('ai-tools');
+    state.go(AppPage.systemJunk);
+    await save('system-junk');
     state.go(AppPage.installers);
     await save('installers');
 

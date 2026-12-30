@@ -41,7 +41,7 @@ fn build_folder_goes_to_the_trash_and_can_be_restored() {
         mode: CleanMode::Trash,
         audit_log: None,
         allow_commands: false,
-        min_age_days: 7,
+        min_age_days: 0,
     };
     let report = cleaner.execute(&found, &opts, &never, &|_| {});
     assert_eq!(report.items[0].outcome, Outcome::Trashed);

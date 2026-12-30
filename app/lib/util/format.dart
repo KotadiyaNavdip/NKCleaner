@@ -44,6 +44,14 @@ String formatAge(int? unixSeconds) {
   return 'just now';
 }
 
+/// Unknown dates count as new.
+bool isOlderThan(int? unixSeconds, int days) =>
+    unixSeconds != null &&
+    DateTime.now()
+            .difference(DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000))
+            .inDays >=
+        days;
+
 String formatDateTime(int unixSeconds) {
   final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
   String two(int n) => n.toString().padLeft(2, '0');
