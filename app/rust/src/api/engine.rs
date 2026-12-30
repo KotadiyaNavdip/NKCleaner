@@ -9,7 +9,7 @@ use nkc_core::clean::{
     default_audit_log, AuditLog, CleanEvent, CleanItem, CleanMode, CleanOptions, Cleaner, Outcome};
 use nkc_core::explore::{Entry, EntryKind, ExploreOptions, Tree};
 use nkc_core::guard::Guard;
-use nkc_core::paths::BaseDirs;
+use nkc_core::paths::{wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
@@ -67,6 +67,9 @@ fn settings_path() -> anyhow::Result<PathBuf> {
 /// The guard with every folder the user protected. Fails if the saved list
 /// cannot be read, so nothing is cleaned without it.
 fn guard(home: &Path) -> anyhow::Result<Guard> {
+    if let Some(why) = wrong_user() {
+        anyhow::bail!(why);
+    }
     let mut protected = Settings::load(&settings_path()?)?.protected;
     protected.extend(STATE.lock().unwrap().protected.iter().cloned());
     Ok(Guard::new(home).with_protected(&protected))
@@ -359,6 +362,9 @@ pub fn save_settings(options: ScanOptions) -> anyhow::Result<()> {
 #[frb(sync)]
 pub fn config_problem() -> Option<String> {
     let check = || -> anyhow::Result<()> {
+        if let Some(why) = wrong_user() {
+            anyhow::bail!(why);
+        }
         Settings::load(&settings_path()?)?;
         rules()?;
         Ok(())
@@ -383,7 +389,8 @@ pub fn apps_to_quit(paths: Vec<String>) -> Vec<String> {
     if needed.is_empty() {
         return vec![];
     }
-    let running = RunningApps::now();
+    // If the system does not say, the cleaner skips these items and says why.
+    let Ok(running) = RunningApps::now() else { return vec![] };
     let mut apps: Vec<String> =
         needed.iter().filter_map(|q| running.first_of(q)).map(|q| q.app.clone()).collect();
     apps.sort();

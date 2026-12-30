@@ -87,7 +87,8 @@ can't open those sessions again.
 
 Setup files and disk images in your Downloads folder and on your Desktop, and in
 the folders directly inside them: `.dmg`, `.pkg`, `.iso`, `.msi`, `.deb` and
-similar. An `.exe` is listed only if its name contains "setup" or "install".
+similar. An `.exe` is listed only if its name contains "setup" or "install", but not
+"uninstall".
 None are selected for you, because a file you downloaded may not be available
 any more. Apps you installed keep working without them.
 
@@ -111,7 +112,8 @@ command instead of the Trash, for example old iOS simulators. The question then
 shows the command. These can't be restored.
 
 If an app must be closed first, the question names it. While that app is still
-running, its items are skipped.
+running, its items are skipped. The same happens if NKCleaner can't tell which
+apps are running.
 
 ### History
 
@@ -236,6 +238,13 @@ names the file. Fix or remove it, then click **Try again**.
 
 **Something failed or was skipped. What now?** The Review page shows the reason.
 Often an app is still using the files: close it, scan again and clean again.
+
+**Why does it say that a disk has no Trash?** On Ubuntu, another drive may not
+let you keep a Trash on it. NKCleaner does not copy the items to your home disk
+instead. Choose **Delete permanently** if you are sure.
+
+**Can I run it with `sudo`?** No. It would clean the wrong home folder, or fill
+the Trash with files you can't restore. Start it as yourself.
 
 **Does NKCleaner send anything to the internet?** No. It works only on your
 computer.

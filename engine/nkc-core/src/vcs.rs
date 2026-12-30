@@ -1,10 +1,15 @@
 //! Git checks: never clean folders that hold tracked files.
 
 use crate::paths::background_command;
+use crate::programs::output_within;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::LazyLock;
+use std::time::Duration;
+
+/// Longer than git needs even for a huge repository on a slow disk.
+const TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// Nearest ancestor (including `p`) that contains `.git`.
 pub fn repo_root(p: &Path) -> Option<PathBuf> {
@@ -39,11 +44,18 @@ static GIT: LazyLock<PathBuf> = LazyLock::new(|| {
 
 fn git(dir: &Path) -> Command {
     let mut c = background_command(&*GIT);
-    c.arg("-C")
+    // Variables such as GIT_DIR, set for example in a git hook, would make it
+    // answer for another repository.
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().to_uppercase().starts_with("GIT_") {
+            c.env_remove(name);
+        }
+    }
+    c.env("GIT_OPTIONAL_LOCKS", "0")
+        .arg("-C")
         .arg(dir)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
+        // A repository can name a program to run here.
+        .args(["-c", "core.fsmonitor=false"]);
     c
 }
 
@@ -59,11 +71,10 @@ pub fn tracked_targets(project: &Path, targets: &[String]) -> Option<HashSet<Str
     if targets.is_empty() {
         return Some(HashSet::new());
     }
-    let out = git(project)
-        .args(["--icase-pathspecs", "ls-files", "-z", "--"])
-        .args(targets)
-        .output()
-        .ok()?;
+    let mut ask = git(project);
+    ask.args(["--icase-pathspecs", "ls-files", "-z", "--"])
+        .args(targets);
+    let out = output_within(&mut ask, TIME_LIMIT).ok()?;
     if !out.status.success() {
         return None;
     }
@@ -82,9 +93,9 @@ pub fn tracked_targets(project: &Path, targets: &[String]) -> Option<HashSet<Str
 
 /// Does the project directory have uncommitted changes?
 pub fn is_dirty(project: &Path) -> bool {
-    git(project)
-        .args(["status", "--porcelain", "--", "."])
-        .output()
+    let mut ask = git(project);
+    ask.args(["status", "--porcelain", "--", "."]);
+    output_within(&mut ask, TIME_LIMIT)
         .map(|o| o.status.success() && !o.stdout.is_empty())
         .unwrap_or(false)
 }

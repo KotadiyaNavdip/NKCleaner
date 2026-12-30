@@ -1,9 +1,11 @@
+mod doctor;
+
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use nkc_core::clean::{default_audit_log, CleanEvent, CleanMode, CleanOptions, Cleaner, Outcome};
 use nkc_core::explore::{Entry, ExploreOptions, ExploreProgress, Tree};
 use nkc_core::guard::Guard;
-use nkc_core::paths::BaseDirs;
+use nkc_core::paths::{wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
@@ -69,6 +71,9 @@ enum Cmd {
     Volumes,
     /// List the active rules.
     Rules,
+    /// Show what NKCleaner finds on this computer, to report a problem.
+    /// Changes nothing.
+    Doctor,
 }
 
 #[derive(Args)]
@@ -136,6 +141,9 @@ fn main() -> Result<()> {
             delete,
             allow_commands,
         } => {
+            if let Some(why) = wrong_user() {
+                bail!(why);
+            }
             let ctx = Ctx::new(&scan)?;
             let report = ctx.scan(&scan, true);
             let max: Risk = max_risk.into();
@@ -219,6 +227,10 @@ fn main() -> Result<()> {
                     v.file_system
                 );
             }
+        }
+        Cmd::Doctor => {
+            let base = BaseDirs::from_system().context("cannot determine the home folder")?;
+            print!("{}", doctor::report(&base));
         }
         Cmd::Rules => {
             let rules = RuleSet::builtin();

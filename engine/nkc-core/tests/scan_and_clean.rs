@@ -139,7 +139,7 @@ fn fixture() -> Fixture {
     write(&home.join(".pub-cache/hosted/pub.dev/pkg/build/x"), 100);
 
     // Global caches.
-    write(&home.join(".gradle/caches/modules-2/files"), 7_000);
+    write(&home.join(".cargo/registry/cache/index/files"), 7_000);
     write(
         &home.join("Library/Developer/Xcode/DerivedData/Runner-abc/Build/x"),
         9_000,
@@ -223,7 +223,7 @@ fn scan_finds_exactly_the_expected_candidates() {
     assert!(nm.size.reclaimable < nm.size.physical - 40_000);
 
     // Global caches resolve under the fixture home.
-    assert!(find(&r, &h.join(".gradle/caches")).is_some());
+    assert!(find(&r, &h.join(".cargo/registry/cache")).is_some());
     #[cfg(target_os = "macos")]
     assert!(find(&r, &h.join("Library/Developer/Xcode/DerivedData")).is_some());
 
@@ -268,6 +268,12 @@ fn clean_removes_selected_artifacts_and_keeps_sources() {
         .candidates
         .iter()
         .filter(|c| c.risk <= Risk::Caution)
+        // These depend on what is open on this computer.
+        .filter(|c| {
+            rules
+                .cache(&c.rule_id)
+                .is_none_or(|r| r.quit_first.is_empty())
+        })
         .cloned()
         .collect();
 
@@ -299,7 +305,7 @@ fn clean_removes_selected_artifacts_and_keeps_sources() {
     ] {
         assert!(!code.join(gone).exists(), "{gone} should be removed");
     }
-    assert!(!h.join(".gradle/caches").exists());
+    assert!(!h.join(".cargo/registry/cache").exists());
     for kept in [
         "flutter_app/pubspec.yaml",
         "flutter_app/lib/main.dart",
@@ -345,7 +351,7 @@ fn cleaner_rejects_tampered_candidates() {
     };
 
     let good = find(&r, &h.join("code/flutter_app/build")).unwrap().clone();
-    let cache = find(&r, &h.join(".gradle/caches")).unwrap().clone();
+    let cache = find(&r, &h.join(".cargo/registry/cache")).unwrap().clone();
 
     let mut tampered = Vec::new();
     // Point an artifact at a marker-less folder.
@@ -449,7 +455,7 @@ fn protected_folders_keep_projects_and_caches() {
     let protected = vec![
         h.join("code/rust_app"),
         h.join("code/node_app/node_modules/dep"),
-        h.join(".gradle/caches/modules-2"),
+        h.join(".cargo/registry/cache/index"),
     ];
     let mut cfg = ScanConfig::for_home(h);
     cfg.protected = protected.clone();
@@ -458,7 +464,7 @@ fn protected_folders_keep_projects_and_caches() {
     let r = scan(&rules, &cfg, &base, &AtomicBool::new(false), &|_| {});
 
     assert!(find(&r, &h.join("code/rust_app/target")).is_none());
-    for p in ["code/node_app/node_modules", ".gradle/caches"] {
+    for p in ["code/node_app/node_modules", ".cargo/registry/cache"] {
         let c = find(&r, &h.join(p)).unwrap();
         assert_eq!(c.block, Some(BlockReason::ProtectedByUser), "{p}");
     }
@@ -471,7 +477,7 @@ fn protected_folders_keep_projects_and_caches() {
     for p in [
         "code/rust_app/target",
         "code/node_app/node_modules",
-        ".gradle/caches",
+        ".cargo/registry/cache",
     ] {
         let out = delete(&fx, &guard, &rules, find(&before, &h.join(p)).unwrap());
         assert!(matches!(out, Outcome::Skipped(_)), "{p}: {out:?}");
@@ -507,6 +513,100 @@ fn a_cache_is_skipped_while_its_app_runs() {
     );
     let out = delete(&fx, &guard, &rules("no-such-program"), c);
     assert_eq!(out, Outcome::Deleted);
+}
+
+/// A tool that cleans its own store, and one that is not installed.
+#[cfg(unix)]
+#[test]
+fn a_command_reports_what_it_really_freed() {
+    let fx = fixture();
+    let store = fx.home.join("Library/Caches/store");
+    write(&store.join("used"), 50_000);
+    write(&store.join("unused"), 200_000);
+    let rules = |program: &str| {
+        let unused = store.join("unused");
+        let toml = format!(
+            "[[cache]]\nid='store'\nname='Store'\npaths=['{{cache}}/store']\nrisk='caution'\n\
+             command=['{program}', '{}']\n",
+            unused.display()
+        );
+        RuleSet::parse(&toml, "t").unwrap()
+    };
+    let cfg = ScanConfig::for_home(&fx.home);
+    let base = BaseDirs::rooted_at(&fx.home);
+    let guard = Guard::new(&fx.home);
+    let scan_with = |r: &RuleSet| scan(r, &cfg, &base, &AtomicBool::new(false), &|_| {});
+
+    let missing = scan_with(&rules("no-such-program-anywhere"));
+    assert_eq!(
+        find(&missing, &store).unwrap().block,
+        Some(BlockReason::ProgramMissing)
+    );
+
+    let rules = rules("rm");
+    let r = scan_with(&rules);
+    let c = find(&r, &store).unwrap();
+    assert!(c.is_cleanable() && c.size.reclaimable >= 250_000);
+    let clean = |allow_commands| {
+        let cleaner = Cleaner {
+            rules: &rules,
+            base: &base,
+            guard: &guard,
+        };
+        let opts = CleanOptions {
+            mode: CleanMode::Trash,
+            audit_log: None,
+            allow_commands,
+            min_age_days: 7,
+        };
+        let selected = std::slice::from_ref(c);
+        cleaner.execute(selected, &opts, &AtomicBool::new(false), &|_| {})
+    };
+    assert!(matches!(clean(false).items[0].outcome, Outcome::Skipped(_)));
+    let rep = clean(true);
+    assert_eq!(rep.items[0].outcome, Outcome::CommandRan);
+    assert!((200_000..240_000).contains(&rep.freed_bytes), "{rep:?}");
+    assert!(store.join("used").exists());
+
+    // Taking the command away must not turn it into a removal.
+    let mut plain = c.clone();
+    plain.command = None;
+    let out = delete(&fx, &guard, &rules, &plain);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+}
+
+/// Git hooks set `GIT_DIR`. Git would then answer for that repository, where
+/// nothing of this project is tracked. In a process of its own, because it
+/// changes the environment.
+#[test]
+fn git_is_asked_about_this_project_whatever_the_environment_says() {
+    const INNER: &str = "NKC_TEST_GIT_ENVIRONMENT";
+    if std::env::var_os(INNER).is_some() {
+        let fx = fixture();
+        std::env::set_var("GIT_DIR", std::env::var_os("NKC_OTHER_REPO").unwrap());
+        let r = run_scan(&fx);
+        let blocks: Vec<_> = r
+            .candidates
+            .iter()
+            .filter(|c| c.path.ends_with("tracked_app/build"))
+            .map(|c| c.block)
+            .collect();
+        assert_eq!(blocks, [Some(BlockReason::TrackedByGit)]);
+        return;
+    }
+    let other = tempfile::tempdir().unwrap();
+    git(other.path(), &["init", "-q"]);
+    let inner = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "git_is_asked_about_this_project_whatever_the_environment_says",
+        ])
+        .env(INNER, "1")
+        .env("NKC_OTHER_REPO", other.path().join(".git"))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&inner.stdout);
+    assert!(inner.status.success(), "{text}");
 }
 
 #[test]

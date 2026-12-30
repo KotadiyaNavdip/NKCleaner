@@ -95,9 +95,8 @@ impl Monitor {
         let (mut read, mut written) = (0, 0);
         let mut seen = HashSet::new();
         for d in self.disks.iter() {
-            // On macOS each volume reports its whole disk, and volumes of one
-            // disk have the same total size.
-            if !cfg!(target_os = "macos") || seen.insert(d.total_space()) {
+            // Volumes that share a disk each report all of it.
+            if seen.insert(crate::space_id(d)) {
                 let u = d.usage();
                 read += u.read_bytes;
                 written += u.written_bytes;

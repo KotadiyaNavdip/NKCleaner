@@ -49,6 +49,8 @@ pub enum BlockReason {
     ProtectedByUser,
     /// The disk image is open.
     Mounted,
+    /// The rule cleans it with a program that is not installed.
+    ProgramMissing,
 }
 
 impl BlockReason {
@@ -58,6 +60,7 @@ impl BlockReason {
             BlockReason::TrackedByGit => "contains files tracked by git",
             BlockReason::GitUnavailable => "git could not be queried for this repository",
             BlockReason::ProtectedByUser => "you protected this folder in Settings",
+            BlockReason::ProgramMissing => "the program that cleans it was not found",
             BlockReason::Mounted => "this disk image is open; eject it first",
         }
     }
@@ -74,6 +77,17 @@ pub struct SizeInfo {
     /// that still have links outside it (e.g. pnpm's content store).
     pub reclaimable: u64,
     pub files: u64,
+}
+
+impl SizeInfo {
+    pub fn plus(self, b: Self) -> Self {
+        Self {
+            physical: self.physical + b.physical,
+            apparent: self.apparent + b.apparent,
+            reclaimable: self.reclaimable + b.reclaimable,
+            files: self.files + b.files,
+        }
+    }
 }
 
 /// Something that can be cleaned.

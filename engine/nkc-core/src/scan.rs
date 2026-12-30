@@ -8,10 +8,12 @@
 //! how much disk each AI tool uses. Phase 4 lists installer files.
 
 use crate::activity::{is_recent, last_activity};
+use crate::commands;
 use crate::guard::{cloud_folders, system_locations, ProtectedFolders};
 use crate::installers;
 use crate::model::*;
 use crate::paths::{canonical, canonical_or_same, is_real_dir, now_unix, BaseDirs};
+use crate::programs;
 use crate::rules::{ProjectRule, RuleSet};
 use crate::size::{device, measure};
 use crate::vcs;
@@ -52,9 +54,7 @@ impl ScanConfig {
     pub fn for_home(home: &Path) -> Self {
         let excludes = if cfg!(windows) {
             // Scoop keeps installed programs in the home folder.
-            let mut v = vec![home.join("AppData"), home.join("scoop")];
-            v.extend(cloud_folders(home));
-            v
+            vec![home.join("AppData"), home.join("scoop")]
         } else if cfg!(target_os = "linux") {
             // Data of installed Snap apps.
             vec![home.join("snap")]
@@ -161,8 +161,8 @@ pub fn scan(
         // The guard refuses everything in these, so do not walk them even
         // when a whole drive is scanned.
         excludes.extend(system_locations(&base.home));
-        excludes.extend(cloud_folders(&base.home));
     }
+    excludes.extend(cloud_folders(&base.home));
     let w = Walker {
         rules,
         cfg,
@@ -262,12 +262,24 @@ pub fn scan(
             .collect();
         cache_cands = items
             .into_par_iter()
-            .map(|(rule, path)| {
-                let block = protected
-                    .conflict(&path)
-                    .map(|_| BlockReason::ProtectedByUser);
+            .filter_map(|(rule, path)| {
+                let size = match &rule.command {
+                    Some(cmd) => commands::size(cmd, &path, cancel),
+                    None => measure(&path, cancel),
+                };
+                if rule.command.is_some() && size.files == 0 {
+                    return None; // nothing for the command to do
+                }
+                let missing = |cmd: &Vec<String>| programs::find(&cmd[0]).is_none();
+                let block = if protected.conflict(&path).is_some() {
+                    Some(BlockReason::ProtectedByUser)
+                } else if rule.command.as_ref().is_some_and(missing) {
+                    Some(BlockReason::ProgramMissing)
+                } else {
+                    None
+                };
                 let c = Candidate {
-                    size: measure(&path, cancel),
+                    size,
                     path,
                     kind: CandidateKind::GlobalCache,
                     rule_id: rule.id.clone(),
@@ -284,7 +296,7 @@ pub fn scan(
                     modified: None,
                 };
                 (w.emit)(ScanEvent::Candidate(c.clone()));
-                c
+                Some(c)
             })
             .collect();
     }
@@ -301,15 +313,10 @@ pub fn scan(
                 if paths.is_empty() {
                     return None;
                 }
-                let size = paths.par_iter().map(|p| measure(p, cancel)).reduce(
-                    SizeInfo::default,
-                    |a, b| SizeInfo {
-                        physical: a.physical + b.physical,
-                        apparent: a.apparent + b.apparent,
-                        reclaimable: a.reclaimable + b.reclaimable,
-                        files: a.files + b.files,
-                    },
-                );
+                let size = paths
+                    .par_iter()
+                    .map(|p| measure(p, cancel))
+                    .reduce(SizeInfo::default, SizeInfo::plus);
                 let u = ToolUsage {
                     id: t.id.clone(),
                     name: t.name.clone(),

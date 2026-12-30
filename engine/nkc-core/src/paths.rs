@@ -189,6 +189,33 @@ pub fn has_full_disk_access() -> bool {
     })
 }
 
+/// Why NKCleaner must not remove anything as this user, if so. Run with `sudo`,
+/// it would clean the wrong home folder, or fill the Trash with files that
+/// their owner cannot restore. Signing in as root, as in a container, is fine.
+pub fn wrong_user() -> Option<&'static str> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: `geteuid` has no preconditions.
+        let root = unsafe { libc::geteuid() } == 0;
+        let raised = ["SUDO_UID", "PKEXEC_UID", "DOAS_USER"]
+            .iter()
+            .any(|v| std::env::var_os(v).is_some());
+        let home_owner = dirs::home_dir()
+            .and_then(|h| std::fs::metadata(h).ok())
+            .map(|m| m.uid());
+        if runs_as_someone_else(root, raised, home_owner) {
+            return Some("NKCleaner is running as an administrator (sudo). Start it as yourself.");
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+fn runs_as_someone_else(root: bool, raised: bool, home_owner: Option<u32>) -> bool {
+    root && (raised || home_owner.is_some_and(|uid| uid != 0))
+}
+
 /// Start a program without flashing a console window on Windows.
 pub(crate) fn background_command(prog: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     #[allow(unused_mut)]
@@ -218,4 +245,17 @@ pub(crate) fn unix_secs(t: std::time::SystemTime) -> Option<i64> {
 
 pub(crate) fn now_unix() -> i64 {
     unix_secs(std::time::SystemTime::now()).unwrap_or(0)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sudo_is_the_wrong_user_but_signing_in_as_root_is_not() {
+        assert!(!runs_as_someone_else(false, false, Some(501)));
+        assert!(runs_as_someone_else(true, true, Some(0)));
+        assert!(runs_as_someone_else(true, false, Some(501)));
+        assert!(!runs_as_someone_else(true, false, Some(0)));
+    }
 }

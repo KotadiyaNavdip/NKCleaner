@@ -59,7 +59,8 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
    not.
 6. **Clean.** For every item it checks again that the rule still matches, the
    marker is still there, git tracks nothing inside, the project was not edited
-   since, no app the rule names is running, and the guard allows it.
+   since, no app the rule names is running, and the guard allows it. If it
+   cannot find out, it leaves the item alone.
    Then it moves the item to the Trash or Recycle Bin (the default) or deletes
    it. Every action is added to
    `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
@@ -101,7 +102,11 @@ cargo run --release -p nkc-cli -- clean --only installer --max-risk review   # i
 cargo run --release -p nkc-cli -- disk ~/Documents          # what takes up space; view only
 cargo run --release -p nkc-cli -- volumes
 cargo run --release -p nkc-cli -- rules
+cargo run --release -p nkc-cli -- doctor                    # what it finds on this computer
 ```
+
+`doctor` changes nothing. It shows your home folder as `~`, so the output can go
+into a bug report; read it first, because it lists your disks and open apps.
 
 `clean` is a dry run unless you pass `--yes`. With `--yes` it moves items to
 the Trash. Add `--delete` to remove them permanently.
