@@ -32,11 +32,16 @@ made or downloaded again.
 | **Safe** | Your tools rebuild it by themselves | Yes |
 | **Caution** | It comes back, but needs a download or a reinstall, such as `npm install` | No |
 | **Review** | It may not come back, such as Xcode archives, chat history or a file you downloaded. Read the line under the name first | No |
+| **Recent** | You edited this project in the last 7 days. You can still pick it | No |
 | **Kept** | NKCleaner won't clean it. The line under it says why | Can't be selected |
+| **Info** | Only shown, because it takes a lot of space. The line under it says how to make it smaller | Can't be selected |
+
+You can change the number of days for **Recent** in Settings.
 
 A project folder is **kept** when git tracks files inside it, when git could not
-be asked, or when you edited any of its source files in the last 7 days. You can
-change the number of days in Settings. Anything in a folder you protected in
+be asked, or when a running program uses it, such as a dev server. It is also
+kept when it is a git repository of its own or holds Solana program keys, which
+no build can make again. Anything in a folder you protected in
 Settings is kept too, and so is a folder that has a protected folder in it.
 
 ## The pages
@@ -59,17 +64,21 @@ the bottom opens the list of selected items.
 
 ![The Projects page](images/projects.png)
 
-Every project with build output, largest first. Click a project to see its
-folders. **Comes back with** tells you how to get a folder back. Use the search
-box, **Hide kept** and the size buttons to shorten the list. The folder button
-at the end of a row shows the item in Finder, Explorer or your file manager.
+Every project with build output, largest first. Worktrees that Claude Code made
+are shown as well. Click a project to see its folders. **Comes back with** tells
+you how to get a folder back. Use the search box, **Hide kept** and the size
+buttons to shorten the list. The folder button at the end of a row shows the
+item in Finder, Explorer or your file manager.
 
 ### Caches
 
 ![The Developer caches page](images/caches.png)
 
-Folders that tools such as Xcode, Gradle, npm and Homebrew share between
-projects. Cleaning a **Caution** cache means your tools download it again.
+Folders that tools such as Xcode, Gradle, npm, Go, uv and Homebrew share between
+projects. While Docker is running on your computer, its build cache and images
+without a name are listed too. Containers and volumes are not touched.
+
+Cleaning a **Caution** cache means your tools download it again.
 **Select all** also ticks Caution and Review items, so read the list if you use
 it.
 
@@ -77,7 +86,8 @@ it.
 
 ![The AI tools page](images/ai-tools.png)
 
-How much disk each AI tool uses, and the parts you can clean. Chat and session
+How much disk each AI tool uses, and the parts you can clean, such as old versions
+of Claude Code. The newest version and the one in use always stay. Chat and session
 history is marked **Review** and is never selected for you: once it is gone, you
 can't open those sessions again.
 
@@ -193,7 +203,7 @@ app, it is back on **Move to Trash**.
   included.
 - **Not searched for projects:** places where NKCleaner doesn't look for projects. Caches
   inside them, such as those in `~/Library`, are still listed under **Caches**.
-- **Safety:** how many days a project is kept after an edit, and the git check.
+- **Safety:** how many days a project counts as recent after an edit, and the git check.
   Leave the git check on.
 - **What to scan:** projects, caches and installers.
 - **Custom rules:** teach NKCleaner about new folders. See
@@ -229,8 +239,11 @@ don't track them with git, untick it.
 **Why is a project missing from the list?** It has no build output, it is smaller
 than the size button you chose, or it is outside your scan folders.
 
-**Why is a project kept?** You edited it in the last 7 days, or git tracks files
-in the folder. The line under its name says which.
+**Why is a project not selected?** You edited it in the last 7 days. Tick it
+yourself if you want to clean it.
+
+**Why is a project kept?** Often git tracks files in the folder, or a program is
+using it. The line under its name says which.
 
 **Why does it say that cleaning is off?** NKCleaner could not read your settings
 or one of your own rule files, and those can list things to keep. The message

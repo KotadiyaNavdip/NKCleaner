@@ -80,7 +80,12 @@ fn full_report(base: &BaseDirs) -> String {
     let here = || rules.caches.iter().filter(|c| c.applies_here());
     for rule in here() {
         for p in rule.resolve(base) {
-            let verdict = match guard.check(&p, None) {
+            let check = match p.is_dir() {
+                true => guard.check(&p, None),
+                false => guard.check_file(&p),
+            };
+            let verdict = match check {
+                _ if rule.report_only => "shown only".to_string(),
                 Ok(_) => "ok".to_string(),
                 Err(e) => format!("KEPT: {e}"),
             };

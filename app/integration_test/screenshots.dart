@@ -503,7 +503,8 @@ class _SampleEngine implements RustLibApi {
             projectModified: _daysAgo(days),
             projectDirty: recent,
             regen: regen,
-            blocked: recent ? 'project was modified recently' : null,
+            recent: recent,
+            reportOnly: false,
           ),
         );
       }
@@ -526,6 +527,8 @@ class _SampleEngine implements RustLibApi {
           reclaimableBytes: megabytes * _mb,
           files: 1,
           projectDirty: false,
+          recent: false,
+          reportOnly: false,
           modified: _daysAgo(days),
         ),
       );
@@ -580,6 +583,8 @@ class _SampleEngine implements RustLibApi {
     reclaimableBytes: megabytes * _mb,
     files: megabytes * 2,
     projectDirty: false,
+    recent: false,
+    reportOnly: false,
     regen: regen,
     tool: tool,
   );

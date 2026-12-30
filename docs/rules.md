@@ -26,7 +26,8 @@ A marker can be:
 - a suffix, such as `*.xcodeproj`
 - a relative path, such as `ProjectSettings/ProjectVersion.txt`
 
-A `target` must be a plain relative path. Absolute paths and `.` or `..`
+A `target` must be a plain relative path. Its last name can have one `*` after at
+least three letters, such as `cmake-build-*`. Absolute paths and `.` or `..`
 components are rejected when the rules load.
 
 What the risk levels mean:
@@ -51,15 +52,28 @@ regen = "Rebuilt by Xcode on next build"
 # quit_first = ["Cursor"]                                  # skip while this app runs
 # inside = ["caches", "index"]                             # clean only these folders in each path
 # keep_newest = 2                                          # keep the 2 folders changed last
+# files = true                                             # the * finds single files too
+# report_only = true                                       # show its size, never clean it
 ```
+
+A path can have a `*` in each name after the first, such as
+`{cache}/copilot/pkg/*/*`.
 
 `inside` is for a folder that also holds something to keep. JetBrains IDEs, for
 example, keep earlier versions of your files next to their caches.
 
-`keep_newest` needs a `*` in every path, and applies to each path separately.
+`keep_newest` is for old versions. It needs a `*` at the end of every path, and
+counts separately in each folder. A version that a link next to it or in
+`~/.local/bin` points to is kept as well, and so is one that is running.
+
+`report_only` is for things that take a lot of space but must be removed in
+another way, such as Android emulators. `regen` then says how. It works for
+project artifacts too.
 
 A `command` is looked for in your `PATH` and in the usual folders for developer
-tools. If it is not installed, the item is listed but cannot be cleaned.
+tools. If it is not installed, the item is listed but cannot be cleaned. A rule
+with a `command` can leave out `paths` if the tool has no folder for it. Only
+Docker's `builder prune` and `image prune` can be measured this way.
 
 `quit_first` lists apps that must be closed. Use the name of the app, or
 `{ app = "VS Code", process = "Code" }` when its program has another name. The

@@ -133,6 +133,8 @@ const ecosystemNames = <String, String>{
   'scoop': 'Scoop',
   'vcpkg': 'vcpkg',
   'composer': 'Composer',
+  'terragrunt': 'Terragrunt',
+  'agent_worktrees': 'Agent worktrees',
 };
 
 String ecosystemName(String id) => ecosystemNames[id] ?? id;

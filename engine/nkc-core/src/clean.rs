@@ -9,12 +9,13 @@
 
 use crate::activity::{is_recent, last_activity};
 use crate::commands;
+use crate::contents::reason_to_keep;
 use crate::guard::Guard;
 use crate::installers;
 use crate::model::{BlockReason, Candidate, CandidateKind};
-use crate::paths::{now_unix, BaseDirs};
+use crate::paths::{is_real_dir, now_unix, BaseDirs};
 use crate::rules::RuleSet;
-use crate::running::RunningApps;
+use crate::running::{RunningApps, UsedPaths};
 use crate::size::measure;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -179,11 +180,13 @@ impl Cleaner<'_> {
                     .project_root
                     .as_ref()
                     .ok_or("artifact has no project root")?;
-                let mut expected = project.clone();
-                expected.extend(artifact.target.split('/'));
-                if expected != c.path {
-                    return Err("path does not match the rule's target".into());
+                if artifact.report_only {
+                    return Err(BlockReason::ReportOnly.describe().into());
                 }
+                let Some((_, rel)) = artifact.find(project).into_iter().find(|f| f.0 == c.path)
+                else {
+                    return Err("path does not match the rule's target".into());
+                };
                 let names: Vec<String> = std::fs::read_dir(project)
                     .map_err(|e| format!("cannot read project: {e}"))?
                     .flatten()
@@ -194,10 +197,7 @@ impl Cleaner<'_> {
                 }
                 // Re-check git here rather than trusting the scan's block flag.
                 if crate::vcs::repo_root(project).is_some() {
-                    match crate::vcs::tracked_targets(
-                        project,
-                        std::slice::from_ref(&artifact.target),
-                    ) {
+                    match crate::vcs::tracked_targets(project, std::slice::from_ref(&rel)) {
                         None => return Err(BlockReason::GitUnavailable.describe().into()),
                         Some(t) if !t.is_empty() => {
                             return Err(BlockReason::TrackedByGit.describe().into())
@@ -206,9 +206,14 @@ impl Cleaner<'_> {
                     }
                 }
                 let edited = last_activity(self.rules, project);
-                if is_recent(edited, now_unix(), opts.min_age_days) {
+                // Unless the user saw that when picking it.
+                if !c.recent && is_recent(edited, now_unix(), opts.min_age_days) {
                     return Err(BlockReason::RecentlyActive.describe().into());
                 }
+                if let Some(why) = reason_to_keep(&c.path) {
+                    return Err(why.describe().into());
+                }
+                check_unused(&c.path)?;
                 Some(project.clone())
             }
             CandidateKind::GlobalCache => {
@@ -216,16 +221,41 @@ impl Cleaner<'_> {
                     .rules
                     .cache(&c.rule_id)
                     .ok_or_else(|| format!("unknown rule {}", c.rule_id))?;
-                if !rule.applies_here() || !rule.resolve(self.base).contains(&c.path) {
-                    return Err("path is not one of the rule's folders".into());
+                if rule.report_only {
+                    return Err(BlockReason::ReportOnly.describe().into());
                 }
                 if c.command != rule.command {
                     return Err("command does not match the rule".into());
+                }
+                // Such a rule has a command, so nothing at a path is removed.
+                let no_folder = rule.paths.is_empty() && c.command.is_some();
+                let known = match no_folder {
+                    true => c.path == Path::new(&rule.name),
+                    false => rule.resolve(self.base).contains(&c.path),
+                };
+                if !rule.applies_here() || !known {
+                    return Err("path is not one of the rule's folders".into());
                 }
                 if !rule.quit_first.is_empty() {
                     if let Some(q) = RunningApps::now()?.first_of(&rule.quit_first) {
                         return Err(format!("{0} is running; quit {0} and try again", q.app));
                     }
+                }
+                if no_folder {
+                    return Ok(());
+                }
+                if rule.keep_newest.is_some() {
+                    check_unused(&c.path)?;
+                }
+                if c.command
+                    .as_ref()
+                    .is_some_and(|cmd| !commands::cleans(cmd, &c.path))
+                {
+                    return Err(BlockReason::OtherFolder.describe().into());
+                }
+                if rule.files && !is_real_dir(&c.path) {
+                    self.guard.check_file(&c.path).map_err(|e| e.to_string())?;
+                    return Ok(());
                 }
                 None
             }
@@ -251,10 +281,17 @@ impl Cleaner<'_> {
     }
 }
 
+fn check_unused(p: &Path) -> Result<(), String> {
+    match UsedPaths::now()?.within(p) {
+        true => Err(BlockReason::InUse.describe().into()),
+        false => Ok(()),
+    }
+}
+
 fn delete(c: &Candidate) -> std::io::Result<()> {
-    match c.kind {
-        CandidateKind::Installer => std::fs::remove_file(&c.path),
-        _ => std::fs::remove_dir_all(&c.path),
+    match is_real_dir(&c.path) {
+        true => std::fs::remove_dir_all(&c.path),
+        false => std::fs::remove_file(&c.path),
     }
 }
 
@@ -267,11 +304,17 @@ fn run_command(cmd: &[String], path: &Path, opts: &CleanOptions) -> (Outcome, Op
     if opts.mode == CleanMode::DryRun {
         return (Outcome::WouldRemove, None);
     }
-    // All of the folder both times: what a tool says about itself can fail once.
-    let size = || measure(path, &AtomicBool::new(false)).physical;
+    let size = || match path.is_absolute() {
+        // All of the folder both times: what a tool says can fail once.
+        true => Some(measure(path, &AtomicBool::new(false)).physical),
+        false => commands::size(cmd, None, &AtomicBool::new(false)).map(|s| s.physical),
+    };
     let before = size();
     match commands::run(cmd) {
-        Ok(()) => (Outcome::CommandRan, Some(before.saturating_sub(size()))),
+        Ok(()) => {
+            let freed = before.zip(size()).map(|(b, a)| b.saturating_sub(a));
+            (Outcome::CommandRan, freed)
+        }
         Err(e) => (Outcome::Failed(e), None),
     }
 }

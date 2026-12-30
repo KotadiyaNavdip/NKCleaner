@@ -39,9 +39,8 @@ fn newest(rules: &RuleSet, dir: &Path, dev: Option<u64>, outer: &[PathBuf]) -> O
 
     let mut output = outer.to_vec();
     for rule in rules.projects.iter().filter(|r| r.matches(dir, &names)) {
-        for a in &rule.artifacts {
-            let mut p = dir.to_path_buf();
-            p.extend(a.target.split('/'));
+        let made = rule.artifacts.iter().filter(|a| !a.report_only);
+        for (p, _) in made.flat_map(|a| a.find(dir)) {
             // The name on disk can have other letter case.
             let real = canonical_or_same(&p);
             if real != p {

@@ -9,6 +9,7 @@ pub mod activity;
 pub mod apps;
 pub mod clean;
 pub mod commands;
+pub mod contents;
 pub mod explore;
 pub mod guard;
 pub mod installers;

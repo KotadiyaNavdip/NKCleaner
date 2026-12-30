@@ -9,7 +9,7 @@ use nkc_core::paths::{wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
-use nkc_core::{Candidate, CandidateKind, Risk};
+use nkc_core::{BlockReason, Candidate, CandidateKind, Risk};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -49,6 +49,9 @@ enum Cmd {
         /// Installer files need `--only installer --max-risk review`.
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
+        /// Also clean projects changed within --min-age-days.
+        #[arg(long)]
+        include_recent: bool,
         /// Actually remove (otherwise a dry run).
         #[arg(long)]
         yes: bool,
@@ -80,7 +83,7 @@ enum Cmd {
 struct ScanArgs {
     /// Folders to search for projects (default: your home folder).
     roots: Vec<PathBuf>,
-    /// Block projects modified within this many days.
+    /// Mark projects modified within this many days as recent.
     #[arg(long, default_value_t = 7)]
     min_age_days: u64,
     /// Skip global developer caches.
@@ -137,6 +140,7 @@ fn main() -> Result<()> {
             scan,
             max_risk,
             only,
+            include_recent,
             yes,
             delete,
             allow_commands,
@@ -151,6 +155,7 @@ fn main() -> Result<()> {
                 .candidates
                 .into_iter()
                 .filter(|c| c.is_cleanable() && c.risk <= max)
+                .filter(|c| include_recent || !c.recent)
                 // Installers are the user's own files: only when asked for.
                 .filter(|c| match only.is_empty() {
                     true => c.kind != CandidateKind::Installer,
@@ -420,7 +425,11 @@ fn print_report(r: &ScanReport, base: &BaseDirs, min_bytes: u64) {
         println!("{:>9}  {:<7}  {:<34}  PATH", "SIZE", "RISK", "WHAT");
         for c in rows {
             let status = match (c.block, &c.command) {
+                (Some(BlockReason::ReportOnly), _) => {
+                    format!("  [shown only: {}]", c.regen.as_deref().unwrap_or_default())
+                }
                 (Some(b), _) => format!("  [kept: {}]", b.describe()),
+                (None, _) if c.recent => "  [recent: the project was changed lately]".into(),
                 (None, Some(cmd)) => {
                     format!("  [runs `{}`; size is an upper bound]", cmd.join(" "))
                 }

@@ -17,7 +17,7 @@
 [[tool]]
 id = "claude_code"
 name = "Claude Code"
-data = ["~/.claude", "{cache}/claude-cli-nodejs"]
+data = ["~/.claude", "{cache}/claude-cli-nodejs", "~/.local/share/claude"]
 
 [[cache]]
 id = "claude_code.logs"
@@ -67,6 +67,18 @@ name = "Claude Code session history"
 paths = ["~/.claude/projects"]
 risk = "review"
 regen = "Not regenerable: past sessions are lost and /resume cannot open them"
+
+[[cache]]
+id = "claude_code.versions"
+tool = "claude_code"
+name = "Old Claude Code versions"
+# Each version is one file. Claude Code removes old ones itself, unless
+# another program such as the Claude app has taken over its link.
+paths = ["~/.local/share/claude/versions/*"]
+keep_newest = 1
+files = true
+risk = "caution"
+regen = "The newest version stays, and any that is in use"
 
 # ---------------------------------------------------------- Claude (desktop)
 
@@ -129,6 +141,16 @@ os = ["linux"]
 paths = ["{config}/Claude/logs"]
 risk = "safe"
 regen = "Recreated by Claude"
+
+[[cache]]
+id = "claude_desktop.vm"
+tool = "claude_desktop"
+name = "Claude app virtual machine"
+os = ["macos"]
+paths = ["{config}/Claude/vm_bundles"]
+report_only = true
+risk = "review"
+regen = "Belongs to the Claude app, which manages it itself"
 
 # ---------------------------------------------------------------- Antigravity
 
@@ -302,7 +324,13 @@ quit_first = ["ChatGPT"]
 [[tool]]
 id = "codex"
 name = "Codex"
-data = ["~/.codex", "{local}/com.openai.codex", "{cache}/com.openai.codex"]
+data = [
+  "~/.codex",
+  "~/.cache/codex-runtimes",
+  "{local}/com.openai.codex",
+  "{cache}/com.openai.codex",
+  "{cache}/Codex",
+]
 
 [[cache]]
 id = "codex.cache"
@@ -320,6 +348,26 @@ name = "Codex session history"
 paths = ["~/.codex/sessions"]
 risk = "review"
 regen = "Not regenerable: past sessions are lost and cannot be resumed"
+
+[[cache]]
+id = "codex.browser_cache"
+tool = "codex"
+name = "Codex browser cache"
+os = ["macos"]
+paths = ["{cache}/Codex/*"]
+inside = ["Cache", "Code Cache"]
+risk = "safe"
+regen = "Recreated by Codex; quit ChatGPT and Codex first"
+quit_first = ["ChatGPT", "Codex"]
+
+[[cache]]
+id = "codex.worktrees"
+tool = "codex"
+name = "Codex worktrees"
+paths = ["~/.codex/worktrees"]
+report_only = true
+risk = "review"
+regen = "Can hold work that is not committed; remove them in Codex or with git worktree remove"
 
 # --------------------------------------------------------------------- Gemini
 
@@ -355,7 +403,7 @@ regen = "Not regenerable: also holds saved chats and prompt history"
 [[tool]]
 id = "cursor"
 name = "Cursor"
-data = ["{config}/Cursor", "~/.cursor"]
+data = ["{config}/Cursor", "~/.cursor", "~/.local/share/cursor-agent"]
 
 [[cache]]
 id = "cursor.cache"
@@ -373,6 +421,25 @@ paths = [
 risk = "safe"
 regen = "Recreated by Cursor; quit Cursor first"
 quit_first = ["Cursor"]
+
+[[cache]]
+id = "cursor.agent_versions"
+tool = "cursor"
+name = "Old Cursor agent versions"
+os = ["macos", "linux"]
+paths = ["~/.local/share/cursor-agent/versions/*"]
+keep_newest = 1
+risk = "caution"
+regen = "The newest version stays, and any that is in use"
+
+[[cache]]
+id = "cursor.worktrees"
+tool = "cursor"
+name = "Cursor worktrees"
+paths = ["~/.cursor/worktrees"]
+report_only = true
+risk = "review"
+regen = "Can hold work that is not committed; remove them with git worktree remove"
 
 # ------------------------------------------------------------------- Windsurf
 
@@ -403,7 +470,26 @@ quit_first = ["Windsurf"]
 [[tool]]
 id = "copilot"
 name = "GitHub Copilot"
-data = ["~/.copilot"]
+data = ["~/.copilot", "{cache}/copilot"]
+
+[[cache]]
+id = "copilot.versions"
+tool = "copilot"
+name = "Old Copilot CLI versions"
+paths = ["{cache}/copilot/pkg/*/*"]
+keep_newest = 1
+risk = "caution"
+regen = "The newest version stays, and any that is in use; close Copilot CLI first"
+quit_first = [{ app = "Copilot CLI", process = "copilot" }]
+
+[[cache]]
+id = "copilot.marketplaces"
+tool = "copilot"
+name = "Copilot CLI plugin lists"
+paths = ["{cache}/copilot/marketplaces"]
+risk = "caution"
+regen = "Downloaded again by Copilot CLI; close it first"
+quit_first = [{ app = "Copilot CLI", process = "copilot" }]
 
 # --------------------------------------------------------------------- Ollama
 
@@ -449,3 +535,74 @@ name = "Hugging Face model cache"
 paths = ["~/.cache/huggingface/hub"]
 risk = "review"
 regen = "Models must be downloaded again, and models you made or changed are lost"
+
+# ----------------------------------------------------------------------- Kiro
+
+[[tool]]
+id = "kiro"
+name = "Kiro"
+data = ["{config}/Kiro", "~/.kiro"]
+
+[[cache]]
+id = "kiro.cache"
+tool = "kiro"
+name = "Kiro app cache"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Kiro"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
+]
+risk = "safe"
+regen = "Recreated by Kiro; quit Kiro first"
+quit_first = ["Kiro"]
+
+# ----------------------------------------------------------------------- Trae
+
+[[tool]]
+id = "trae"
+name = "Trae"
+data = ["{config}/Trae", "~/.trae"]
+
+[[cache]]
+id = "trae.cache"
+tool = "trae"
+name = "Trae app cache"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Trae"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
+]
+risk = "safe"
+regen = "Recreated by Trae; quit Trae first"
+quit_first = ["Trae"]
+
+# ------------------------------------------------------------------- OpenCode
+
+[[tool]]
+id = "opencode"
+name = "OpenCode"
+data = ["~/.local/share/opencode", "~/.cache/opencode", "~/.opencode"]
+
+[[cache]]
+id = "opencode.logs"
+tool = "opencode"
+name = "OpenCode logs"
+paths = ["~/.local/share/opencode/log"]
+risk = "safe"
+regen = "Recreated by OpenCode"

@@ -51,6 +51,17 @@ pub enum BlockReason {
     Mounted,
     /// The rule cleans it with a program that is not installed.
     ProgramMissing,
+    /// That program now keeps its files in another folder.
+    OtherFolder,
+    /// A running program was started from it, works in it or was given a file
+    /// in it.
+    InUse,
+    /// It is a git repository of its own, such as a worktree in `dist`.
+    OwnRepository,
+    /// It holds keys that nothing can make again.
+    HoldsKeys,
+    /// The rule only shows how much space it takes.
+    ReportOnly,
 }
 
 impl BlockReason {
@@ -61,6 +72,11 @@ impl BlockReason {
             BlockReason::GitUnavailable => "git could not be queried for this repository",
             BlockReason::ProtectedByUser => "you protected this folder in Settings",
             BlockReason::ProgramMissing => "the program that cleans it was not found",
+            BlockReason::OtherFolder => "its program keeps these files somewhere else now",
+            BlockReason::InUse => "a running program uses it; close that program first",
+            BlockReason::OwnRepository => "it is a git repository of its own",
+            BlockReason::HoldsKeys => "it holds key files that cannot be made again",
+            BlockReason::ReportOnly => "shown for information only",
             BlockReason::Mounted => "this disk image is open; eject it first",
         }
     }
@@ -109,6 +125,10 @@ pub struct Candidate {
     pub project_modified: Option<i64>,
     /// Project has uncommitted git changes.
     pub project_dirty: bool,
+    /// The project was changed within the age limit of the scan. It can be
+    /// cleaned, but only if the user picks it.
+    #[serde(default)]
+    pub recent: bool,
     /// How the content comes back after cleaning.
     pub regen: Option<String>,
     /// Command run instead of moving the path to the Trash.
@@ -125,6 +145,11 @@ pub struct Candidate {
 impl Candidate {
     pub fn is_cleanable(&self) -> bool {
         self.block.is_none()
+    }
+
+    /// May it be cleaned without the user having picked this very item?
+    pub fn is_suggested(&self) -> bool {
+        self.is_cleanable() && !self.recent
     }
 }
 

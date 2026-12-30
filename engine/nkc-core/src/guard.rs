@@ -72,6 +72,8 @@ pub struct Guard {
     /// The same for browser and mail profiles: passwords, history, open tabs.
     /// Only removing the browser itself may take its profile along.
     profiles: Vec<PathBuf>,
+    /// Caches inside an area. Fixed here, so that no rule can add to them.
+    caches_in_areas: Vec<PathBuf>,
     /// Chosen by the user.
     protected: ProtectedFolders,
 }
@@ -175,6 +177,16 @@ impl Guard {
             "AppData/Local/Temp",
             "AppData/Local/Yarn",
             "AppData/Local/npm-cache",
+            "AppData/Local/copilot",
+            "AppData/Local/deno",
+            "AppData/Local/electron",
+            "AppData/Local/electron-builder",
+            "AppData/Local/node",
+            "AppData/Local/node-gyp",
+            "AppData/Local/pypoetry",
+            "AppData/Local/uv",
+            "AppData/Roaming/Code - Insiders",
+            "AppData/Roaming/VSCodium",
             "AppData/Local/pip",
             "AppData/Local/pnpm",
             "AppData/Local/vcpkg",
@@ -188,6 +200,24 @@ impl Guard {
             ".cache/Google",
             ".cache/composer",
             ".cache/vcpkg",
+            ".cache/bazel",
+            ".cache/copilot",
+            ".cache/deno",
+            ".cache/node",
+            ".cache/pypoetry",
+            ".config/Code - Insiders",
+            ".config/VSCodium",
+            ".bun",
+            "go",
+            "go/pkg",
+            ".local/share/claude",
+            ".local/share/claude/versions",
+            ".local/share/cursor-agent",
+            ".local/share/cursor-agent/versions",
+            "Library/Application Support/Code",
+            "Library/Application Support/Code - Insiders",
+            "Library/Application Support/VSCodium",
+            "Library/Caches/copilot",
             // AI tool folders: their contents may be cleaned, never the folder.
             ".claude",
             ".codex",
@@ -306,6 +336,13 @@ impl Guard {
                 profiles.extend(PROFILES.iter().map(|p| config.join(p)));
             }
         }
+        let caches_in_areas = [
+            "AppData/Local/Microsoft/TypeScript",
+            "AppData/Local/Microsoft/vscode-cpptools",
+            "AppData/Local/Mozilla/sccache",
+        ]
+        .map(h)
+        .to_vec();
         areas.extend(system_locations(&home));
         areas.extend(cloud_folders(&home));
         // The real folders behind any of these that are symlinks or junctions.
@@ -318,6 +355,7 @@ impl Guard {
             exact,
             areas,
             profiles,
+            caches_in_areas,
             protected: ProtectedFolders::default(),
         }
     }
@@ -479,6 +517,7 @@ impl Guard {
             .iter()
             .chain(&self.profiles)
             .find(|a| is_within(&canon, a))
+            .filter(|_| !self.caches_in_areas.iter().any(|c| is_within(&canon, c)))
         {
             return Err(GuardError::ProtectedArea(a.display().to_string()));
         }
@@ -868,6 +907,22 @@ mod tests {
         let other = google.join("DriveFS");
         fs::create_dir_all(&other).unwrap();
         assert!(g.check_any(&other).is_ok());
+    }
+
+    #[test]
+    fn allows_only_listed_caches_in_protected_areas() {
+        let (_t, g, home) = setup();
+        let local = home.join("AppData/Local");
+        for (p, ok) in [
+            ("Microsoft/TypeScript", true),
+            ("Mozilla/sccache", true),
+            ("Microsoft/Credentials", false),
+            ("Mozilla/Firefox", false),
+            ("Mozilla", false),
+        ] {
+            fs::create_dir_all(local.join(p)).unwrap();
+            assert_eq!(g.check(&local.join(p), None).is_ok(), ok, "{p}");
+        }
     }
 
     #[cfg(target_os = "macos")]

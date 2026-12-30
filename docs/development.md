@@ -45,8 +45,10 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
    candidates. The walk never follows symlinks and never leaves the starting
    file system. It skips `~/Library` (on Windows: `AppData`, `scoop`, OneDrive
    and system folders; on Ubuntu: `~/snap` and system folders), dot-folders in your home folder, and SDK checkouts.
-2. **Check.** It keeps a target if git tracks any file inside it, or if the
-   project was changed in the last 7 days (you can change this). A change is an
+2. **Check.** It keeps a target if git tracks any file inside it, if a running
+   program uses it (`running.rs`), or if it holds something no build makes
+   (`contents.rs`). It marks a project as recent if it was changed in the last 7
+   days (you can change this); the user can still pick those. A change is an
    edited, added or removed source file at any depth, or a commit or checkout.
    Build output does not count. It also keeps folders the user protected.
 3. **Size.** It measures space used on disk. A hard-linked file is counted
@@ -55,12 +57,12 @@ scripts/make-screenshots.sh  take the screenshots again (macOS)
 4. **Installers.** It lists installer files in Downloads and on the Desktop
    (`installers.rs`). These are not rules: they are single files, always marked
    for review, and removed only if the file is still the one the scan saw.
-5. **Review.** Safe items are selected for you. Caution and review items are
-   not.
+5. **Review.** Safe items are selected for you. Caution items, review items
+   and recent projects are not.
 6. **Clean.** For every item it checks again that the rule still matches, the
-   marker is still there, git tracks nothing inside, the project was not edited
-   since, no app the rule names is running, and the guard allows it. If it
-   cannot find out, it leaves the item alone.
+   marker is still there, git tracks nothing inside, no program uses it, the
+   project was not edited since, no app the rule names is running, and the
+   guard allows it. If it cannot find out, it leaves the item alone.
    Then it moves the item to the Trash or Recycle Bin (the default) or deletes
    it. Every action is added to
    `~/Library/Application Support/NKCleaner/audit.jsonl` (Windows:
@@ -109,7 +111,8 @@ cargo run --release -p nkc-cli -- doctor                    # what it finds on t
 into a bug report; read it first, because it lists your disks and open apps.
 
 `clean` is a dry run unless you pass `--yes`. With `--yes` it moves items to
-the Trash. Add `--delete` to remove them permanently.
+the Trash. Add `--delete` to remove them permanently. It leaves out recent
+projects unless you add `--include-recent`.
 
 ## App
 

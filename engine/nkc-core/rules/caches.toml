@@ -16,7 +16,11 @@
 # tools that manage their own state. The size shown is then an upper bound.
 # `inside` (optional) cleans only the named folders in each path, when others
 # next to them must stay.
-# `keep_newest` (optional) keeps that many of the folders a `*` finds.
+# `keep_newest` (optional) keeps that many of the folders a `*` finds in one
+# place, the ones changed last, and every one a link points to.
+# `files` (optional) lets the `*` find single files as well.
+# `report_only` (optional) shows how much space it takes and never cleans it.
+# `regen` then says how to make it smaller.
 # `quit_first` (optional) names apps that must be closed: while one of them is
 # running, the item is skipped.
 
@@ -327,10 +331,17 @@ regen = "Re-downloaded on next pip install"
 id = "vscode.cache"
 name = "VS Code caches"
 os = ["macos"]
-paths = [
-  "~/Library/Application Support/Code/Cache",
-  "~/Library/Application Support/Code/CachedData",
-  "~/Library/Application Support/Code/CachedExtensionVSIXs",
+paths = ["{config}/Code"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
 ]
 risk = "safe"
 regen = "Recreated by VS Code; close VS Code first"
@@ -340,10 +351,17 @@ quit_first = [{ app = "VS Code", process = "Visual Studio Code" }]
 id = "vscode.cache.windows"
 name = "VS Code caches"
 os = ["windows"]
-paths = [
-  "{config}/Code/Cache",
-  "{config}/Code/CachedData",
-  "{config}/Code/CachedExtensionVSIXs",
+paths = ["{config}/Code"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
 ]
 risk = "safe"
 regen = "Recreated by VS Code; close VS Code first"
@@ -393,10 +411,17 @@ regen = "Re-downloaded on next composer install"
 id = "vscode.cache.linux"
 name = "VS Code caches"
 os = ["linux"]
-paths = [
-  "{config}/Code/Cache",
-  "{config}/Code/CachedData",
-  "{config}/Code/CachedExtensionVSIXs",
+paths = ["{config}/Code"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
 ]
 risk = "safe"
 regen = "Recreated by VS Code; close VS Code first"
@@ -442,3 +467,470 @@ os = ["linux"]
 paths = ["{cache}/ccache"]
 risk = "safe"
 regen = "Refilled as C and C++ code is compiled"
+
+# ------------------------------------------------------------ package managers
+
+[[cache]]
+id = "uv.cache"
+name = "uv cache"
+os = ["macos", "linux"]
+# By command: uv says that changing this folder by hand is never safe.
+paths = ["~/.cache/uv"]
+risk = "caution"
+regen = "Packages are downloaded again on next use"
+command = ["uv", "cache", "clean"]
+
+[[cache]]
+id = "uv.cache.windows"
+name = "uv cache"
+os = ["windows"]
+# By command: uv says that changing this folder by hand is never safe.
+paths = ["{local}/uv/cache"]
+risk = "caution"
+regen = "Packages are downloaded again on next use"
+command = ["uv", "cache", "clean"]
+
+[[cache]]
+id = "bun.cache"
+name = "Bun cache"
+paths = ["~/.bun/install/cache"]
+risk = "caution"
+regen = "Re-downloaded on next bun install"
+
+[[cache]]
+id = "go.modules"
+name = "Go modules"
+# By command: Go makes these files read-only, so they cannot be moved.
+paths = ["~/go/pkg/mod"]
+risk = "caution"
+regen = "Re-downloaded on next go build"
+command = ["go", "clean", "-modcache"]
+
+[[cache]]
+id = "poetry.cache"
+name = "Poetry cache"
+os = ["macos", "linux"]
+# Next to these is virtualenvs, which projects run from.
+paths = ["{cache}/pypoetry"]
+inside = ["cache", "artifacts"]
+risk = "caution"
+regen = "Re-downloaded on next poetry install"
+
+[[cache]]
+id = "poetry.cache.windows"
+name = "Poetry cache"
+os = ["windows"]
+# Next to these is virtualenvs, which projects run from.
+paths = ["{local}/pypoetry/Cache"]
+inside = ["cache", "artifacts"]
+risk = "caution"
+regen = "Re-downloaded on next poetry install"
+
+[[cache]]
+id = "corepack.cache"
+name = "Corepack package managers"
+os = ["macos", "linux"]
+paths = ["~/.cache/node/corepack"]
+risk = "caution"
+regen = "Yarn and pnpm are downloaded again on next use"
+
+[[cache]]
+id = "corepack.cache.windows"
+name = "Corepack package managers"
+os = ["windows"]
+paths = ["{local}/node/corepack"]
+risk = "caution"
+regen = "Yarn and pnpm are downloaded again on next use"
+
+[[cache]]
+id = "deno.cache"
+name = "Deno cache"
+# Next to these are the REPL history and the localStorage of programs.
+paths = ["{cache}/deno"]
+inside = ["gen", "npm", "remote", "dl"]
+risk = "caution"
+regen = "Re-downloaded on next deno run"
+
+[[cache]]
+id = "swiftpm.cache"
+name = "Swift package cache"
+os = ["macos"]
+paths = ["{cache}/org.swift.swiftpm"]
+inside = ["artifacts", "manifests", "repositories"]
+risk = "caution"
+regen = "Packages are fetched again on next build; quit Xcode first"
+quit_first = ["Xcode", "xcodebuild"]
+
+[[cache]]
+id = "swiftpm.cache.linux"
+name = "Swift package cache"
+os = ["linux"]
+paths = ["{cache}/org.swift.swiftpm"]
+inside = ["artifacts", "manifests", "repositories"]
+risk = "caution"
+regen = "Packages are fetched again on next build"
+
+[[cache]]
+id = "composer.cache.macos"
+name = "Composer cache"
+os = ["macos"]
+paths = ["{cache}/composer"]
+inside = ["files", "repo", "vcs"]
+risk = "caution"
+regen = "Re-downloaded on next composer install"
+
+[[cache]]
+id = "nuget.packages.macos"
+name = "NuGet packages"
+os = ["macos"]
+paths = ["~/.nuget/packages"]
+risk = "caution"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "nuget.http.macos"
+name = "NuGet download cache"
+os = ["macos"]
+paths = ["~/.local/share/NuGet"]
+inside = ["v3-cache", "http-cache", "plugins-cache"]
+risk = "safe"
+regen = "Re-downloaded by dotnet restore"
+
+[[cache]]
+id = "nuget.plugins.windows"
+name = "NuGet plugin cache"
+os = ["windows"]
+paths = ["{local}/NuGet/plugins-cache"]
+risk = "safe"
+regen = "Recreated by dotnet restore"
+
+[[cache]]
+id = "pre_commit.cache"
+name = "pre-commit environments"
+paths = ["~/.cache/pre-commit"]
+risk = "caution"
+regen = "Set up again on next commit, which needs a download"
+
+# -------------------------------------------------------- compilers and tools
+
+[[cache]]
+id = "node_gyp.cache"
+name = "node-gyp headers"
+os = ["macos", "linux"]
+paths = ["{cache}/node-gyp"]
+risk = "safe"
+regen = "Re-downloaded when a native module is built"
+
+[[cache]]
+id = "node_gyp.cache.windows"
+name = "node-gyp headers"
+os = ["windows"]
+paths = ["{local}/node-gyp/Cache"]
+risk = "safe"
+regen = "Re-downloaded when a native module is built"
+
+[[cache]]
+id = "electron.cache"
+name = "Electron downloads"
+os = ["macos", "linux"]
+paths = ["{cache}/electron", "{cache}/electron-builder"]
+risk = "caution"
+regen = "Re-downloaded on next install or build"
+
+[[cache]]
+id = "electron.cache.windows"
+name = "Electron downloads"
+os = ["windows"]
+paths = ["{local}/electron/Cache", "{local}/electron-builder/Cache"]
+risk = "caution"
+regen = "Re-downloaded on next install or build"
+
+[[cache]]
+id = "typescript.types"
+name = "TypeScript type downloads"
+os = ["macos", "linux"]
+paths = ["{cache}/typescript"]
+risk = "safe"
+regen = "Editors download them again"
+
+[[cache]]
+id = "typescript.types.windows"
+name = "TypeScript type downloads"
+os = ["windows"]
+paths = ["{local}/Microsoft/TypeScript"]
+risk = "safe"
+regen = "Editors download them again"
+
+[[cache]]
+id = "rustup.downloads"
+name = "rustup downloads"
+paths = ["~/.rustup/downloads", "~/.rustup/tmp"]
+risk = "safe"
+regen = "Left over from toolchain installs"
+
+[[cache]]
+id = "sccache.cache"
+name = "sccache"
+os = ["linux"]
+paths = ["{cache}/sccache"]
+risk = "caution"
+regen = "Code is compiled again"
+
+[[cache]]
+id = "sccache.cache.macos"
+name = "sccache"
+os = ["macos"]
+paths = ["{cache}/Mozilla.sccache"]
+risk = "caution"
+regen = "Code is compiled again"
+
+[[cache]]
+id = "sccache.cache.windows"
+name = "sccache"
+os = ["windows"]
+paths = ["{local}/Mozilla/sccache"]
+risk = "caution"
+regen = "Code is compiled again"
+
+[[cache]]
+id = "zig.cache"
+name = "Zig global cache"
+os = ["macos", "linux"]
+paths = ["~/.cache/zig"]
+risk = "caution"
+regen = "Rebuilt by zig build; packages are fetched again"
+
+[[cache]]
+id = "zig.cache.windows"
+name = "Zig global cache"
+os = ["windows"]
+paths = ["{local}/zig"]
+risk = "caution"
+regen = "Rebuilt by zig build; packages are fetched again"
+
+[[cache]]
+id = "bazel.repos"
+name = "Bazel repository cache"
+os = ["linux"]
+paths = ["{cache}/bazel/_bazel_*/cache/repos"]
+risk = "caution"
+regen = "Re-downloaded on next bazel build"
+
+[[cache]]
+id = "bazel.repos.macos"
+name = "Bazel repository cache"
+os = ["macos"]
+paths = ["{cache}/bazel/_bazel_*/cache/repos"]
+risk = "caution"
+regen = "Re-downloaded on next bazel build"
+
+[[cache]]
+id = "clang.modules"
+name = "Clang module cache"
+os = ["macos", "linux"]
+paths = ["~/.cache/clang/ModuleCache"]
+risk = "safe"
+regen = "Rebuilt when code is compiled"
+
+[[cache]]
+id = "mise.cache"
+name = "mise cache"
+os = ["macos", "linux"]
+paths = ["{cache}/mise"]
+risk = "safe"
+regen = "Recreated by mise"
+
+[[cache]]
+id = "cpptools.cache"
+name = "C/C++ IntelliSense cache"
+os = ["macos", "linux"]
+paths = ["{cache}/vscode-cpptools"]
+risk = "safe"
+regen = "Rebuilt when C or C++ files are opened"
+
+[[cache]]
+id = "cpptools.cache.windows"
+name = "C/C++ IntelliSense cache"
+os = ["windows"]
+paths = ["{local}/Microsoft/vscode-cpptools"]
+risk = "safe"
+regen = "Rebuilt when C or C++ files are opened"
+
+[[cache]]
+id = "xcode.test_devices"
+name = "Simulators made for tests"
+os = ["macos"]
+paths = ["~/Library/Developer/XCTestDevices"]
+risk = "caution"
+regen = "Xcode makes them again to run tests in parallel; quit Xcode first"
+command = ["xcrun", "simctl", "--set", "testing", "delete", "all"]
+quit_first = ["Xcode", "xcodebuild"]
+
+# ------------------------------------------------------------------- editors
+
+[[cache]]
+id = "vscode_insiders.cache"
+name = "VS Code Insiders caches"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/Code - Insiders"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
+]
+risk = "safe"
+regen = "Recreated by VS Code Insiders; close VS Code Insiders first"
+quit_first = [{ app = "VS Code Insiders", process = "Visual Studio Code - Insiders" }, { app = "VS Code Insiders", process = "Code - Insiders" }, { app = "VS Code Insiders", process = "code-insiders" }]
+
+[[cache]]
+id = "vscodium.cache"
+name = "VSCodium caches"
+os = ["macos", "windows", "linux"]
+paths = ["{config}/VSCodium"]
+inside = [
+  "Cache",
+  "CachedData",
+  "CachedExtensionVSIXs",
+  "CachedProfilesData",
+  "Code Cache",
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "logs",
+]
+risk = "safe"
+regen = "Recreated by VSCodium; close VSCodium first"
+quit_first = ["VSCodium", { app = "VSCodium", process = "codium" }]
+
+[[cache]]
+id = "zed.cache"
+name = "Zed cache"
+os = ["macos"]
+paths = ["{cache}/Zed"]
+risk = "safe"
+regen = "Recreated by Zed; quit Zed first"
+quit_first = ["Zed"]
+
+[[cache]]
+id = "zed.cache.linux"
+name = "Zed cache"
+os = ["linux"]
+paths = ["{cache}/zed"]
+risk = "safe"
+regen = "Recreated by Zed; quit Zed first"
+quit_first = ["Zed", { app = "Zed", process = "zed-editor" }]
+
+# -------------------------------------------------------------------- Docker
+# Without paths: only Docker knows how much these take. They are listed only
+# while Docker runs on this computer. Never volumes or containers: they hold data.
+
+[[cache]]
+id = "docker.build_cache"
+name = "Docker build cache"
+risk = "caution"
+regen = "Images are built from the start again"
+command = ["docker", "builder", "prune", "--all", "--force"]
+
+[[cache]]
+id = "docker.untagged_images"
+name = "Docker images without a name"
+risk = "caution"
+regen = "Left over from newer builds of the same image"
+command = ["docker", "image", "prune", "--force"]
+
+# --------------------------------------------------------- shown, never cleaned
+
+[[cache]]
+id = "android.emulators"
+name = "Android emulators"
+paths = ["~/.android/avd"]
+report_only = true
+risk = "review"
+regen = "Delete devices you no longer need in Android Studio, under Device Manager"
+
+[[cache]]
+id = "android.system_images"
+name = "Android system images"
+os = ["macos"]
+paths = ["~/Library/Android/sdk/system-images"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "android.ndk"
+name = "Android NDK versions"
+os = ["macos"]
+paths = ["~/Library/Android/sdk/ndk"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "android.system_images.linux"
+name = "Android system images"
+os = ["linux"]
+paths = ["~/Android/Sdk/system-images"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "android.ndk.linux"
+name = "Android NDK versions"
+os = ["linux"]
+paths = ["~/Android/Sdk/ndk"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "android.system_images.windows"
+name = "Android system images"
+os = ["windows"]
+paths = ["{local}/Android/Sdk/system-images"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "android.ndk.windows"
+name = "Android NDK versions"
+os = ["windows"]
+paths = ["{local}/Android/Sdk/ndk"]
+report_only = true
+risk = "review"
+regen = "Remove versions you no longer need in Android Studio, under SDK Manager"
+
+[[cache]]
+id = "playwright.browsers"
+name = "Playwright browsers"
+os = ["macos", "linux"]
+paths = ["{cache}/ms-playwright"]
+report_only = true
+risk = "review"
+regen = "Remove with: npx playwright uninstall --all"
+
+[[cache]]
+id = "playwright.browsers.windows"
+name = "Playwright browsers"
+os = ["windows"]
+paths = ["{local}/ms-playwright"]
+report_only = true
+risk = "review"
+regen = "Remove with: npx playwright uninstall --all"
+
+[[cache]]
+id = "colima.machines"
+name = "Colima virtual machines"
+os = ["macos", "linux"]
+paths = ["~/.colima"]
+report_only = true
+risk = "review"
+regen = "Remove with colima delete, which also deletes your images and volumes"

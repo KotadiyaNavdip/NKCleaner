@@ -1055,9 +1055,11 @@ impl SseDecode for crate::api::engine::CandidateItem {
         let mut var_projectRoot = <Option<String>>::sse_decode(deserializer);
         let mut var_projectModified = <Option<i64>>::sse_decode(deserializer);
         let mut var_projectDirty = <bool>::sse_decode(deserializer);
+        let mut var_recent = <bool>::sse_decode(deserializer);
         let mut var_regen = <Option<String>>::sse_decode(deserializer);
         let mut var_command = <Option<String>>::sse_decode(deserializer);
         let mut var_blocked = <Option<String>>::sse_decode(deserializer);
+        let mut var_reportOnly = <bool>::sse_decode(deserializer);
         let mut var_tool = <Option<String>>::sse_decode(deserializer);
         let mut var_modified = <Option<i64>>::sse_decode(deserializer);
         return crate::api::engine::CandidateItem {
@@ -1073,9 +1075,11 @@ impl SseDecode for crate::api::engine::CandidateItem {
             project_root: var_projectRoot,
             project_modified: var_projectModified,
             project_dirty: var_projectDirty,
+            recent: var_recent,
             regen: var_regen,
             command: var_command,
             blocked: var_blocked,
+            report_only: var_reportOnly,
             tool: var_tool,
             modified: var_modified,
         };
@@ -1816,9 +1820,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::CandidateItem {
             self.project_root.into_into_dart().into_dart(),
             self.project_modified.into_into_dart().into_dart(),
             self.project_dirty.into_into_dart().into_dart(),
+            self.recent.into_into_dart().into_dart(),
             self.regen.into_into_dart().into_dart(),
             self.command.into_into_dart().into_dart(),
             self.blocked.into_into_dart().into_dart(),
+            self.report_only.into_into_dart().into_dart(),
             self.tool.into_into_dart().into_dart(),
             self.modified.into_into_dart().into_dart(),
         ]
@@ -2432,9 +2438,11 @@ impl SseEncode for crate::api::engine::CandidateItem {
         <Option<String>>::sse_encode(self.project_root, serializer);
         <Option<i64>>::sse_encode(self.project_modified, serializer);
         <bool>::sse_encode(self.project_dirty, serializer);
+        <bool>::sse_encode(self.recent, serializer);
         <Option<String>>::sse_encode(self.regen, serializer);
         <Option<String>>::sse_encode(self.command, serializer);
         <Option<String>>::sse_encode(self.blocked, serializer);
+        <bool>::sse_encode(self.report_only, serializer);
         <Option<String>>::sse_encode(self.tool, serializer);
         <Option<i64>>::sse_encode(self.modified, serializer);
     }

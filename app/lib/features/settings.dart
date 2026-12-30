@@ -61,7 +61,7 @@ class SettingsPage extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
-                title: const Text('Keep projects edited in the last'),
+                title: const Text('Do not select projects edited in the last'),
                 subtitle: Slider(
                   value: o.minAgeDays.toDouble(),
                   min: 0,

@@ -103,7 +103,7 @@ fn fixture() -> Fixture {
     write(&r.join("target/debug/app"), 30_000);
     age(&r, 30);
 
-    // Recently edited project: reported but blocked.
+    // Recently edited project: only cleaned if the user picks it.
     let recent = code.join("recent_app");
     write(&recent.join("pubspec.yaml"), 10);
     write(&recent.join("build/out"), 1_000);
@@ -204,10 +204,9 @@ fn scan_finds_exactly_the_expected_candidates() {
         Risk::Caution
     );
 
-    assert_eq!(
-        find(&r, &code.join("recent_app/build")).unwrap().block,
-        Some(BlockReason::RecentlyActive)
-    );
+    let recent = find(&r, &code.join("recent_app/build")).unwrap();
+    assert!(recent.recent && recent.is_cleanable() && !recent.is_suggested());
+    assert!(!fb.recent);
     assert_eq!(
         find(&r, &code.join("tracked_app/build")).unwrap().block,
         Some(BlockReason::TrackedByGit)
@@ -267,7 +266,7 @@ fn clean_removes_selected_artifacts_and_keeps_sources() {
     let selected: Vec<Candidate> = r
         .candidates
         .iter()
-        .filter(|c| c.risk <= Risk::Caution)
+        .filter(|c| c.risk <= Risk::Caution && !c.recent)
         // These depend on what is open on this computer.
         .filter(|c| {
             rules
@@ -326,11 +325,7 @@ fn clean_removes_selected_artifacts_and_keeps_sources() {
         .iter()
         .filter(|i| matches!(i.outcome, Outcome::Skipped(_)))
         .collect();
-    assert_eq!(
-        skipped.len(),
-        2,
-        "recent and tracked are skipped: {skipped:#?}"
-    );
+    assert_eq!(skipped.len(), 1, "tracked is skipped: {skipped:#?}");
 
     let lines = fs::read_to_string(&log).unwrap().lines().count();
     assert_eq!(lines, rep.items.len());
@@ -440,11 +435,111 @@ fn an_edit_after_the_scan_keeps_the_project() {
     assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
     assert!(app.join("build").exists());
 
+    // Now it is known to be recent, and can be cleaned if picked.
     let r = run_scan(&fx);
-    assert_eq!(
-        find(&r, &app.join("build")).unwrap().block,
-        Some(BlockReason::RecentlyActive)
-    );
+    let build = find(&r, &app.join("build")).unwrap();
+    assert!(build.recent && build.is_cleanable());
+    let out = delete(&fx, &guard, &RuleSet::builtin(), build);
+    assert_eq!(out, Outcome::Deleted);
+}
+
+/// Checked when scanning and again when cleaning.
+#[test]
+fn what_is_in_use_or_cannot_be_rebuilt_is_kept() {
+    let fx = fixture();
+    let rust = fx.home.join("code/rust_app");
+    let flutter = fx.home.join("code/flutter_app");
+    let guard = Guard::new(&fx.home);
+    let rules = RuleSet::builtin();
+    let before = run_scan(&fx);
+    let target = find(&before, &rust.join("target")).unwrap();
+    let build = find(&before, &flutter.join("build")).unwrap();
+    assert!(target.is_cleanable() && build.is_cleanable());
+
+    write(&rust.join("target/deploy/app-keypair.json"), 64);
+    // Any program that waits and is there on every system.
+    let mut program = Command::new(if cfg!(windows) { "cmd" } else { "cat" })
+        .current_dir(flutter.join("build"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let after = run_scan(&fx);
+    let outcomes = [target, build].map(|c| delete(&fx, &guard, &rules, c));
+    let _ = program.kill();
+    let _ = program.wait();
+    let block = |p: &Path| find(&after, p).unwrap().block;
+    assert_eq!(block(&rust.join("target")), Some(BlockReason::HoldsKeys));
+    assert_eq!(block(&flutter.join("build")), Some(BlockReason::InUse));
+    for o in outcomes {
+        assert!(matches!(o, Outcome::Skipped(_)), "{o:?}");
+    }
+    assert_eq!(delete(&fx, &guard, &rules, build), Outcome::Deleted);
+}
+
+#[test]
+fn worktrees_are_shown_and_only_their_build_output_can_be_cleaned() {
+    let fx = fixture();
+    let app = fx.home.join("code/rust_app");
+    let trees = app.join(".claude/worktrees");
+    write(&trees.join("fix/Cargo.toml"), 10);
+    write(&trees.join("fix/target/debug/app"), 20_000);
+    age(&app, 30);
+    let r = run_scan(&fx);
+    let shown = find(&r, &trees).unwrap();
+    assert_eq!(shown.block, Some(BlockReason::ReportOnly));
+    assert!(find(&r, &trees.join("fix/target")).unwrap().is_cleanable());
+
+    let mut forced = shown.clone();
+    forced.block = None;
+    let guard = Guard::new(&fx.home);
+    let out = delete(&fx, &guard, &RuleSet::builtin(), &forced);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+    assert!(trees.exists());
+}
+
+#[test]
+fn an_old_version_that_is_one_file_is_removed() {
+    let fx = fixture();
+    let v = fx.home.join(".local/share/claude/versions");
+    write(&v.join("2.1.8"), 30_000);
+    write(&v.join("2.1.9"), 30_000);
+    age(&v, 20);
+    write(&v.join("2.1.10"), 30_000);
+    let r = run_scan(&fx);
+    assert!(find(&r, &v.join("2.1.10")).is_none());
+    let old = find(&r, &v.join("2.1.8")).unwrap();
+    assert!(old.is_cleanable() && old.size.reclaimable >= 30_000);
+    let guard = Guard::new(&fx.home);
+    let out = delete(&fx, &guard, &RuleSet::builtin(), old);
+    assert_eq!(out, Outcome::Deleted);
+    assert!(!v.join("2.1.8").exists() && v.join("2.1.9").exists());
+
+    // The newest, though the rule was asked for it.
+    let mut newest = old.clone();
+    newest.path = v.join("2.1.10");
+    let out = delete(&fx, &guard, &RuleSet::builtin(), &newest);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+}
+
+/// Its path is only a name. Nothing at such a path may ever be removed.
+#[test]
+fn an_item_without_a_folder_only_runs_its_command() {
+    let fx = fixture();
+    let rules = RuleSet::builtin();
+    let guard = Guard::new(&fx.home);
+    let mut c = run_scan(&fx).candidates[0].clone();
+    c.kind = CandidateKind::GlobalCache;
+    c.rule_id = "docker.build_cache".into();
+    c.path = "Docker build cache".into();
+    c.block = None;
+    c.command = None;
+    let out = delete(&fx, &guard, &rules, &c);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
+    c.command = rules.cache(&c.rule_id).unwrap().command.clone();
+    c.path = fx.home.join("code");
+    let out = delete(&fx, &guard, &rules, &c);
+    assert!(matches!(out, Outcome::Skipped(_)), "{out:?}");
 }
 
 #[test]
