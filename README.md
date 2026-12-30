@@ -141,8 +141,7 @@ restore items, and common questions.
 - For Docker, only the build cache and images without a name can be cleaned, and
   only while Docker is running on your computer.
 
-Planned: scheduled scans and a menu-bar icon, signed macOS and Windows apps, and a
-Windows ARM64 build.
+Planned: signed macOS and Windows apps, and a Windows ARM64 build.
 
 ## For developers
 
