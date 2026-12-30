@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/engine.dart';
@@ -7,8 +9,21 @@ import '../util/format.dart';
 import '../util/platform.dart';
 import '../widgets/common.dart';
 
-class ReviewPage extends StatelessWidget {
+class ReviewPage extends StatefulWidget {
   const ReviewPage({super.key});
+
+  @override
+  State<ReviewPage> createState() => _ReviewPageState();
+}
+
+class _ReviewPageState extends State<ReviewPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _confirm(BuildContext context, AppState state) async {
     final permanent = state.method == CleanMethod.delete;
@@ -143,7 +158,10 @@ class ReviewPage extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) state.clean();
+    if (ok != true) return;
+    // The progress and the result are at the top of the list.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    state.clean();
   }
 
   @override
@@ -259,106 +277,130 @@ class ReviewPage extends StatelessWidget {
             ),
           ),
         ),
-        if (state.cleaning || state.lastFreed != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(32, 14, 32, 0),
-            child: OnyxCard(
-              color: state.cleaning
-                  ? Onyx.card
-                  : Onyx.green.withValues(alpha: 0.06),
-              borderColor: state.cleaning
-                  ? Onyx.border
-                  : Onyx.green.withValues(alpha: 0.25),
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (state.cleaning) ...[
-                    Text(
-                      'Cleaning $done of ${state.cleanTotal}…',
-                      style: const TextStyle(color: Onyx.text),
-                    ),
-                    const SizedBox(height: 10),
-                    UsageBar(
-                      fraction: state.cleanTotal == 0
-                          ? 0
-                          : done / state.cleanTotal,
-                    ),
-                  ] else
-                    Row(
-                      children: [
-                        const IconSquare(
-                          Icons.check,
-                          size: 38,
-                          circle: true,
-                          color: Onyx.green,
-                        ),
-                        const SizedBox(width: 14),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              const TextSpan(text: 'Freed '),
-                              TextSpan(
-                                text: formatBytes(state.lastFreed ?? 0),
-                                style: const TextStyle(
-                                  color: Onyx.green,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            color: Onyx.text,
-                          ),
-                        ),
-                      ],
-                    ),
-                  for (final r in problems)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        '${r.status == CleanStatus.failed ? 'Failed' : 'Skipped'}: ${shortPath(r.path, state.home)} — ${r.detail ?? ''}',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Onyx.coral,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
         const SizedBox(height: 16),
         Expanded(
-          child: items.isEmpty
-              ? EmptyState(
-                  icon: Icons.fact_check_outlined,
-                  message: state.hasResults
-                      ? 'Nothing selected'
-                      : 'Run a scan first',
-                  detail: state.hasResults
-                      ? 'Pick items on the other pages, or use Quick select.'
-                      : 'The scan finds build output and caches. Safe items are selected for you.',
-                  action: state.hasResults || state.scanning
-                      ? null
-                      : GoldButton(
-                          label: 'Scan',
-                          icon: Icons.search,
-                          onPressed: state.startScan,
+          // One list for the result and the items: a clean can skip more items
+          // than the window has room for.
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              if (state.cleaning || state.lastFreed != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
+                    child: OnyxCard(
+                      color: state.cleaning
+                          ? Onyx.card
+                          : Onyx.green.withValues(alpha: 0.06),
+                      borderColor: state.cleaning
+                          ? Onyx.border
+                          : Onyx.green.withValues(alpha: 0.25),
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (state.cleaning) ...[
+                            Text(
+                              'Cleaning $done of ${state.cleanTotal}…',
+                              style: const TextStyle(color: Onyx.text),
+                            ),
+                            const SizedBox(height: 10),
+                            UsageBar(
+                              fraction: state.cleanTotal == 0
+                                  ? 0
+                                  : done / state.cleanTotal,
+                            ),
+                          ] else
+                            Row(
+                              children: [
+                                const IconSquare(
+                                  Icons.check,
+                                  size: 38,
+                                  circle: true,
+                                  color: Onyx.green,
+                                ),
+                                const SizedBox(width: 14),
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      const TextSpan(text: 'Freed '),
+                                      TextSpan(
+                                        text: formatBytes(state.lastFreed ?? 0),
+                                        style: const TextStyle(
+                                          color: Onyx.green,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    color: Onyx.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          for (final r in problems)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                '${r.status == CleanStatus.failed ? 'Failed' : 'Skipped'}: ${shortPath(r.path, state.home)} — ${r.detail ?? ''}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Onyx.coral,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (items.isEmpty)
+                // Centred in the room that is left, or as tall as it needs to be.
+                SliverLayoutBuilder(
+                  builder: (_, room) => SliverToBoxAdapter(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(
+                          0,
+                          room.viewportMainAxisExtent -
+                              room.precedingScrollExtent,
                         ),
+                      ),
+                      child: EmptyState(
+                        icon: Icons.fact_check_outlined,
+                        message: state.hasResults
+                            ? 'Nothing selected'
+                            : 'Run a scan first',
+                        detail: state.hasResults
+                            ? 'Pick items on the other pages, or use Quick select.'
+                            : 'The scan finds build output and caches. Safe items are selected for you.',
+                        action: state.hasResults || state.scanning
+                            ? null
+                            : GoldButton(
+                                label: 'Scan',
+                                icon: Icons.search,
+                                onPressed: state.startScan,
+                              ),
+                      ),
+                    ),
+                  ),
                 )
-              : ListView(
+              else
+                SliverPadding(
                   padding: const EdgeInsets.fromLTRB(32, 0, 32, 28),
-                  children: [
-                    CardList(
+                  sliver: SliverToBoxAdapter(
+                    child: CardList(
                       children: [
                         for (final c in items)
                           CandidateTile(item: c, dense: true),
                       ],
                     ),
-                  ],
+                  ),
                 ),
+            ],
+          ),
         ),
       ],
     );
