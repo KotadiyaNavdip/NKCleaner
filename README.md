@@ -39,6 +39,10 @@ It also has a few tools:
   battery, heat, graphics, processor, memory, network, disk and the busiest
   processes.
 
+NKCleaner can also stay in the menu bar or the notification area and scan every day
+or week. It tells you what it found and never cleans by itself. This is off until you
+turn it on in Settings.
+
 ## Download
 
 Get the file for your system from the
@@ -137,8 +141,7 @@ restore items, and common questions.
 - For Docker, only the build cache and images without a name can be cleaned, and
   only while Docker is running on your computer.
 
-Planned: scheduled scans and a menu-bar icon, signed macOS and Windows apps, and a
-Windows ARM64 build.
+Planned: signed macOS and Windows apps, and a Windows ARM64 build.
 
 ## For developers
 

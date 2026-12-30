@@ -794,7 +794,7 @@ class _QuickActions extends StatelessWidget {
       (
         Icons.layers_outlined,
         'Caches',
-        'Xcode, Gradle, npm…',
+        isMacOS ? 'Xcode, Gradle, npm…' : 'Gradle, npm, Cargo…',
         () => state.go(AppPage.caches),
         false,
       ),

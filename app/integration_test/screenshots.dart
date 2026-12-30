@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nkcleaner/features/settings.dart';
 import 'package:nkcleaner/main.dart';
 import 'package:nkcleaner/src/rust/api/engine.dart';
 import 'package:nkcleaner/src/rust/frb_generated.dart';
@@ -312,6 +313,8 @@ class _SampleEngine implements RustLibApi {
     includeSystem: true,
     includeInstallers: true,
     checkGit: true,
+    keepRunning: true,
+    scanEvery: ScanEvery.week,
   );
 
   @override
@@ -320,6 +323,15 @@ class _SampleEngine implements RustLibApi {
 
   @override
   void crateApiEngineSaveSettings({required ScanOptions options}) {}
+
+  @override
+  LastScan? crateApiEngineLastScan() => null;
+
+  @override
+  void crateApiEngineSaveLastScan({required LastScan scan}) {}
+
+  @override
+  Future<bool> crateApiEngineStartsAtSignIn() async => true;
 
   @override
   String? crateApiEngineConfigProblem() => null;
@@ -855,5 +867,17 @@ void main() {
     await save('status');
     state.go(AppPage.settings);
     await save('settings');
+    state.setSelected(state.candidates.values, false);
+    await tester.scrollUntilVisible(
+      find.text('Custom rules'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await save('background');
   });
 }

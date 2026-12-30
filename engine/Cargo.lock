@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "nkc-cli"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "nkc-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "dirs",
  "dunce",

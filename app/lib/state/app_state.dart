@@ -16,8 +16,10 @@ import '../src/rust/api/engine.dart'
         CleanUpdate_Started,
         HistoryEntry,
         ItemKind,
+        LastScan,
         ProjectItem,
         RiskLevel,
+        ScanEvery,
         ScanOptions,
         ScanSummary,
         ScanUpdate,
@@ -55,6 +57,7 @@ class AppState extends ChangeNotifier {
   AppState({this.settingsFile})
     : options = rust.loadSettings(file: settingsFile) {
     configProblem = rust.configProblem();
+    lastScan = rust.lastScan();
     refreshVolumes();
     refreshHistory();
   }
@@ -72,6 +75,9 @@ class AppState extends ChangeNotifier {
   int dirsScanned = 0;
   String currentPath = '';
   ScanSummary? summary;
+
+  /// The last scan that ran to its end, also of an earlier run of the app.
+  LastScan? lastScan;
   String? error;
   final Map<String, ProjectItem> projects = {};
   final Map<String, CandidateItem> candidates = {};
@@ -95,6 +101,9 @@ class AppState extends ChangeNotifier {
   TrashState? trash;
   bool emptyingTrash = false;
 
+  /// Whether the app starts when the user signs in, once that is known.
+  bool? startsAtSignIn;
+
   /// What emptying it did, until the Trash is measured for another reason.
   String? trashNote;
 
@@ -117,6 +126,7 @@ class AppState extends ChangeNotifier {
 
   void go(AppPage p) {
     page = p;
+    if (p == AppPage.settings) refreshSignIn();
     if (p == AppPage.systemJunk && !emptyingTrash) {
       trashNote = null;
       refreshTrash();
@@ -125,6 +135,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------- derived ----------
+
+  bool get busy => scanning || cleaning || emptyingTrash;
 
   bool get hasResults => summary != null || candidates.isNotEmpty;
 
@@ -338,6 +350,9 @@ class AppState extends ChangeNotifier {
                 summary = field0;
                 dirsScanned = field0.dirsScanned;
                 scanning = false;
+                if (!field0.cancelled) {
+                  _noteScan(DateTime.now().millisecondsSinceEpoch ~/ 1000);
+                }
                 refreshVolumes();
             }
             _notifySoon();
@@ -352,6 +367,16 @@ class AppState extends ChangeNotifier {
             notifyListeners();
           },
         );
+  }
+
+  void _noteScan(int at) {
+    final scan = LastScan(at: at, bytes: recoverable(RiskLevel.safe));
+    lastScan = scan;
+    try {
+      rust.saveLastScan(scan: scan);
+    } catch (_) {
+      // Only the icon's text and the next scan by itself depend on it.
+    }
   }
 
   void cancelScan() => rust.cancelScan();
@@ -392,6 +417,8 @@ class AppState extends ChangeNotifier {
               case CleanUpdate_Done(:final freedBytes):
                 lastFreed = freedBytes;
                 cleaning = false;
+                // What was cleaned is not there to be cleaned any more.
+                if (lastScan case final l?) _noteScan(l.at);
                 refreshVolumes();
                 refreshHistory();
             }
@@ -458,6 +485,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshSignIn() async {
+    try {
+      startsAtSignIn = await rust.startsAtSignIn();
+    } catch (_) {
+      startsAtSignIn = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> startAtSignIn(bool on) async {
+    try {
+      await rust.startAtSignIn(enabled: on);
+    } catch (e) {
+      error = errorText(e);
+    }
+    await refreshSignIn();
+  }
+
+  /// Without this the app has no reason to start at sign-in either.
+  Future<void> keepRunning(bool on) async {
+    updateOptions((o) => o.copyWith(keepRunning: on));
+    if (!on && startsAtSignIn == true) await startAtSignIn(false);
+  }
+
   void recheckFullDiskAccess() {
     fullDiskAccess = rust.hasFullDiskAccess();
     notifyListeners();
@@ -509,6 +560,8 @@ extension ScanOptionsCopy on ScanOptions {
     bool? includeSystem,
     bool? includeInstallers,
     bool? checkGit,
+    bool? keepRunning,
+    ScanEvery? scanEvery,
   }) => ScanOptions(
     roots: roots ?? this.roots,
     excludes: excludes ?? this.excludes,
@@ -519,5 +572,7 @@ extension ScanOptionsCopy on ScanOptions {
     includeSystem: includeSystem ?? this.includeSystem,
     includeInstallers: includeInstallers ?? this.includeInstallers,
     checkGit: checkGit ?? this.checkGit,
+    keepRunning: keepRunning ?? this.keepRunning,
+    scanEvery: scanEvery ?? this.scanEvery,
   );
 }

@@ -8,6 +8,7 @@ import 'package:nkcleaner/main.dart';
 import 'package:nkcleaner/src/rust/api/engine.dart';
 import 'package:nkcleaner/src/rust/frb_generated.dart';
 import 'package:nkcleaner/state/app_state.dart';
+import 'package:nkcleaner/state/background.dart';
 import 'package:nkcleaner/util/platform.dart';
 
 /// Polls until [cond] is true, pumping frames in between.
@@ -386,6 +387,60 @@ void main() {
       () => first.timeout(const Duration(seconds: 2)),
     );
     expect(readings, 1);
+  });
+
+  testWidgets('scans by itself when it is time, and never cleans', (
+    tester,
+  ) async {
+    // A project that was not touched for long, so its build folder is safe.
+    final project = Directory('${config.path}/projects/app')
+      ..createSync(recursive: true);
+    File('${project.path}/pubspec.yaml').writeAsStringSync('name: app');
+    final built = File('${project.path}/build/out.bin')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(List.filled(200000, 1));
+
+    final last = File('${config.path}/last-scan.json');
+    int now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    last.writeAsStringSync('{"at": ${now() - 2 * 86400}, "bytes": 0}');
+    final state = AppState(settingsFile: settingsFile)
+      ..updateOptions(
+        (o) => o.copyWith(
+          roots: ['${config.path}/projects'],
+          includeCaches: false,
+          includeSystem: false,
+          includeInstallers: false,
+          scanEvery: ScanEvery.day,
+        ),
+      );
+    await tester.pumpWidget(NKCleanerApp(state: state));
+    final background = Background(state);
+    addTearDown(background.dispose);
+    await background.start();
+
+    await background.scanIfDue();
+    expect(state.scanning, isFalse, reason: 'it does not keep running');
+
+    await state.keepRunning(true);
+    await background.scanIfDue();
+    expect(state.scanning, isTrue);
+    await pumpUntil(tester, () => !state.scanning);
+    expect(state.candidates, isNotEmpty);
+    expect(built.existsSync(), isTrue);
+    expect(state.lastScan!.at, closeTo(now(), 60));
+    expect(
+      AppState(settingsFile: settingsFile).lastScan!.at,
+      state.lastScan!.at,
+    );
+
+    await background.scanIfDue();
+    expect(state.scanning, isFalse, reason: 'it has just scanned');
+
+    // The user looks at the results, so they stay.
+    last.writeAsStringSync('{"at": ${now() - 2 * 86400}, "bytes": 0}');
+    await background.scanIfDue();
+    expect(state.scanning, isFalse);
+    await state.keepRunning(false);
   });
 
   testWidgets('AI tools page lists the tools a cache scan measured', (

@@ -111,6 +111,36 @@ pub(super) fn switch(_: &Path, id: &str, on: bool) -> Result<(), String> {
         .map_err(|e| format!("cannot change the registry: {e}"))
 }
 
+/// The installer removes it by this name, see `packaging/windows/nkcleaner.iss`.
+const OWN: &str = if cfg!(test) {
+    "NKCleaner-test"
+} else {
+    "NKCleaner"
+};
+
+pub(super) fn own_id(_: &Path) -> String {
+    format!("user:{OWN}")
+}
+
+pub(super) fn add_own(_: &Path, exe: &Path) -> Result<(), String> {
+    let exe = exe.to_str().ok_or("the path of NKCleaner is not text")?;
+    CURRENT_USER
+        .create(RUN)
+        .and_then(|k| k.set_string(OWN, format!("\"{exe}\" {}", super::IN_BACKGROUND)))
+        .map_err(|e| format!("cannot change the registry: {e}"))
+}
+
+pub(super) fn remove_own(_: &Path) -> Result<(), String> {
+    if let Ok(k) = CURRENT_USER.create(format!(r"{APPROVED}\Run")) {
+        // Not there unless it was switched before.
+        let _ = k.remove_value(OWN);
+    }
+    CURRENT_USER
+        .create(RUN)
+        .and_then(|k| k.remove_value(OWN))
+        .map_err(|e| format!("cannot change the registry: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +164,20 @@ mod tests {
             .unwrap();
         key.remove_value(name).unwrap();
         assert!(switch(Path::new(""), "machine:x", false).is_err());
+    }
+
+    #[test]
+    fn adds_and_removes_only_itself() {
+        use super::super::{own, start_itself, starts_itself};
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("My App.exe");
+        std::fs::write(&exe, "").unwrap();
+        start_itself(t.path(), &exe, true).unwrap();
+        let item = own(t.path()).unwrap().unwrap();
+        start_itself(t.path(), &exe, false).unwrap();
+        assert!(!starts_itself(t.path()).unwrap());
+        assert!(item.on && !item.missing && item.locked.is_none());
+        assert!(item.program.unwrap().ends_with("My App.exe"));
     }
 
     #[test]

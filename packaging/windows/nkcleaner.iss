@@ -41,4 +41,18 @@ Name: "{autodesktop}\NKCleaner"; Filename: "{app}\nkcleaner.exe"; Tasks: desktop
 [Run]
 Filename: "{app}\nkcleaner.exe"; Description: "{cm:LaunchProgram,NKCleaner}"; Flags: nowait postinstall skipifsilent
 
+[Registry]
+; Written by the app when the user lets it start at sign-in.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "NKCleaner"; ValueType: none; Flags: dontcreatekey uninsdeletevalue
+
 ; The cleanup history in %APPDATA%\NKCleaner is kept on uninstall on purpose.
+
+[Code]
+// The app can run without a window, and then its files cannot be removed.
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while Result and CheckForMutexes('NKCleaner-running') do
+    Result := SuppressibleMsgBox('NKCleaner is still running. Right-click its icon in the notification area of the taskbar, choose Quit NKCleaner, then click OK.',
+      mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;

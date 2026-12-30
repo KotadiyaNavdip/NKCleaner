@@ -129,6 +129,27 @@ the `sysinfo` crate, and the app asks for readings only while the page is open.
 `health.rs` reads the battery, heat, graphics and pending restarts, and `assess`
 turns both into the score. A sensor that is not there costs no points.
 
+### In the background
+
+`app/lib/state/background.dart` decides when to scan and what the icon says. A scan of
+its own is the same as one the user starts; nothing in that file can clean.
+`schedule.rs` says when a scan is due, from the time of the last one in
+`last-scan.json`, next to `audit.jsonl`.
+
+The icon, the notifications and hiding the window are a little native code per system,
+with the same methods on the channel `nkcleaner/desktop`:
+
+| System | Files in `app/` | Uses |
+|---|---|---|
+| macOS | `macos/Runner/MainFlutterWindow.swift`, `AppDelegate.swift` | `NSStatusItem`, `UserNotifications` |
+| Windows | `windows/runner/desktop.cpp` | `Shell_NotifyIcon`, on the app's own window |
+| Linux | `linux/runner/my_application.cc` | Ayatana AppIndicator, `GNotification` |
+
+While there is an icon, closing the window hides it. `--background` starts the app
+without its window; the entry for signing in uses it (`startup::start_itself`). Release
+builds run once on Windows and Linux: starting the app again shows the first window.
+Debug builds don't, so they can run next to the installed app.
+
 See [rules.md](rules.md) for the rule format and the guard's limits.
 
 ## CLI
@@ -184,7 +205,8 @@ On Ubuntu 22.04 or later, install [Flutter](https://docs.flutter.dev/get-started
 
 ```sh
 sudo apt install git curl unzip xz-utils clang lld cmake ninja-build \
-  pkg-config libgtk-3-dev libstdc++-12-dev dpkg-dev xvfb
+  pkg-config libgtk-3-dev libayatana-appindicator3-dev libstdc++-12-dev \
+  dpkg-dev xvfb
 ./scripts/run-linux.sh
 ```
 

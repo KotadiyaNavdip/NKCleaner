@@ -4,6 +4,7 @@
 //! candidates up in that report, so the UI never supplies rule data itself.
 //! The core cleaner then re-validates every candidate against rules and guard.
 
+use anyhow::Context;
 use flutter_rust_bridge::frb;
 use nkc_core::apps;
 use nkc_core::clean::{
@@ -12,11 +13,12 @@ use nkc_core::duplicates::{Found, Suspects};
 use nkc_core::explore::{Entry, EntryKind, ExploreOptions, Tree};
 use nkc_core::guard::Guard;
 use nkc_core::health::{assess, Machine, Sensors};
-use nkc_core::paths::{days_ago, wrong_user, BaseDirs};
+use nkc_core::paths::{days_ago, now_unix, wrong_user, BaseDirs};
 use nkc_core::rules::RuleSet;
 use nkc_core::running::RunningApps;
 use nkc_core::scan::{scan, ScanConfig, ScanEvent, ScanReport};
 use nkc_core::settings::{rules_dir, settings_file, Settings};
+use nkc_core::schedule;
 use nkc_core::startup;
 use nkc_core::status::{Monitor, ProcessUse, Status, FIRST_WAIT};
 use nkc_core::trash_can;
@@ -118,6 +120,26 @@ pub struct ScanOptions {
     pub include_system: bool,
     pub include_installers: bool,
     pub check_git: bool,
+    /// Stay in the menu bar or the notification area when the window closes.
+    pub keep_running: bool,
+    /// Only counts together with `keep_running`.
+    pub scan_every: ScanEvery,
+}
+
+/// How often to scan without being asked. Such a scan never cleans.
+#[derive(Clone, Copy, PartialEq)]
+pub enum ScanEvery {
+    Never,
+    Day,
+    Week,
+}
+
+/// The last scan that ran to its end.
+pub struct LastScan {
+    /// Unix time in seconds.
+    pub at: i64,
+    /// What it found that is safe to clean.
+    pub bytes: i64,
 }
 
 pub struct CandidateItem {
@@ -310,6 +332,8 @@ pub fn default_scan_options() -> ScanOptions {
         include_system: cfg.include_system,
         include_installers: cfg.include_installers,
         check_git: cfg.check_git,
+        keep_running: false,
+        scan_every: ScanEvery::Never,
     }
 }
 
@@ -347,6 +371,12 @@ pub fn load_settings(file: Option<String>) -> ScanOptions {
     o.include_system = saved.include_system.unwrap_or(o.include_system);
     o.include_installers = saved.include_installers.unwrap_or(o.include_installers);
     o.check_git = saved.check_git.unwrap_or(o.check_git);
+    o.keep_running = saved.keep_running.unwrap_or(o.keep_running);
+    o.scan_every = match saved.scan_every.unwrap_or_default() {
+        schedule::ScanEvery::Never => ScanEvery::Never,
+        schedule::ScanEvery::Day => ScanEvery::Day,
+        schedule::ScanEvery::Week => ScanEvery::Week,
+    };
     o
 }
 
@@ -371,9 +401,67 @@ pub fn save_settings(options: ScanOptions) -> anyhow::Result<()> {
         include_system: changed(options.include_system, d.include_system),
         include_installers: changed(options.include_installers, d.include_installers),
         check_git: changed(options.check_git, d.check_git),
+        keep_running: changed(options.keep_running, d.keep_running),
+        scan_every: changed(options.scan_every, d.scan_every).map(engine_every),
     }
     .save(&file)?;
     Ok(())
+}
+
+fn engine_every(every: ScanEvery) -> schedule::ScanEvery {
+    match every {
+        ScanEvery::Never => schedule::ScanEvery::Never,
+        ScanEvery::Day => schedule::ScanEvery::Day,
+        ScanEvery::Week => schedule::ScanEvery::Week,
+    }
+}
+
+/// Next to the settings file if that was replaced, so tests leave the user's
+/// own note alone.
+fn last_scan_file() -> anyhow::Result<PathBuf> {
+    match &STATE.lock().unwrap().settings_file {
+        Some(f) => Ok(f.with_file_name("last-scan.json")),
+        None => schedule::default_file().context("no folder for app data"),
+    }
+}
+
+#[frb(sync)]
+pub fn last_scan() -> Option<LastScan> {
+    let l = schedule::LastScan::load(&last_scan_file().ok()?)?;
+    Some(LastScan { at: l.at, bytes: l.bytes as i64 })
+}
+
+#[frb(sync)]
+pub fn save_last_scan(scan: LastScan) -> anyhow::Result<()> {
+    let scan = schedule::LastScan { at: scan.at, bytes: scan.bytes.max(0) as u64 };
+    Ok(scan.save(&last_scan_file()?)?)
+}
+
+/// Whether it is time to scan without being asked.
+#[frb(sync)]
+pub fn scan_is_due(every: ScanEvery) -> bool {
+    let last = last_scan_file().ok().and_then(|f| schedule::LastScan::load(&f));
+    schedule::is_due(engine_every(every), last, now_unix())
+}
+
+/// Whether NKCleaner itself starts when the user signs in.
+pub fn starts_at_sign_in() -> anyhow::Result<bool> {
+    startup::starts_itself(&base()?.home).map_err(anyhow::Error::msg)
+}
+
+pub fn start_at_sign_in(enabled: bool) -> anyhow::Result<()> {
+    if let Some(why) = wrong_user() {
+        anyhow::bail!(why);
+    }
+    let exe = std::env::current_exe()?;
+    startup::start_itself(&base()?.home, &exe, enabled).map_err(anyhow::Error::msg)
+}
+
+/// Correct the sign-in entry of NKCleaner, if there is one, after the app was
+/// moved.
+pub fn refresh_sign_in() -> anyhow::Result<()> {
+    let exe = std::env::current_exe()?;
+    startup::refresh_itself(&base()?.home, &exe).map_err(anyhow::Error::msg)
 }
 
 /// What is wrong with the settings file or the user's own rules, if anything.

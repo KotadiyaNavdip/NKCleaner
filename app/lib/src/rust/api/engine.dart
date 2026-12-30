@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app_context`, `base`, `candidate_item`, `disk_item`, `guard`, `paths`, `project_item`, `result_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
+// These functions are ignored because they are not marked as `pub`: `app_context`, `base`, `candidate_item`, `disk_item`, `engine_every`, `guard`, `last_scan_file`, `paths`, `project_item`, `result_item`, `rules`, `s`, `settings_path`, `status_item`, `strings`, `tool_item`, `volume`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `from`
 
 /// Defaults for scanning the home folder.
 ScanOptions defaultScanOptions() =>
@@ -27,6 +27,27 @@ ScanOptions loadSettings({String? file}) =>
 /// would lose the protected folders listed in it.
 void saveSettings({required ScanOptions options}) =>
     RustLib.instance.api.crateApiEngineSaveSettings(options: options);
+
+LastScan? lastScan() => RustLib.instance.api.crateApiEngineLastScan();
+
+void saveLastScan({required LastScan scan}) =>
+    RustLib.instance.api.crateApiEngineSaveLastScan(scan: scan);
+
+/// Whether it is time to scan without being asked.
+bool scanIsDue({required ScanEvery every}) =>
+    RustLib.instance.api.crateApiEngineScanIsDue(every: every);
+
+/// Whether NKCleaner itself starts when the user signs in.
+Future<bool> startsAtSignIn() =>
+    RustLib.instance.api.crateApiEngineStartsAtSignIn();
+
+Future<void> startAtSignIn({required bool enabled}) =>
+    RustLib.instance.api.crateApiEngineStartAtSignIn(enabled: enabled);
+
+/// Correct the sign-in entry of NKCleaner, if there is one, after the app was
+/// moved.
+Future<void> refreshSignIn() =>
+    RustLib.instance.api.crateApiEngineRefreshSignIn();
 
 /// What is wrong with the settings file or the user's own rules, if anything.
 /// Scanning works regardless, but nothing is cleaned until it is fixed.
@@ -854,6 +875,28 @@ enum ItemKind {
   installer,
 }
 
+/// The last scan that ran to its end.
+class LastScan {
+  /// Unix time in seconds.
+  final PlatformInt64 at;
+
+  /// What it found that is safe to clean.
+  final PlatformInt64 bytes;
+
+  const LastScan({required this.at, required this.bytes});
+
+  @override
+  int get hashCode => at.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LastScan &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          bytes == other.bytes;
+}
+
 class ProcessItem {
   final PlatformInt64 pid;
   final String name;
@@ -925,6 +968,9 @@ class ProjectItem {
 
 enum RiskLevel { safe, caution, review }
 
+/// How often to scan without being asked. Such a scan never cleans.
+enum ScanEvery { never, day, week }
+
 class ScanOptions {
   final List<String> roots;
   final List<String> excludes;
@@ -938,6 +984,12 @@ class ScanOptions {
   final bool includeInstallers;
   final bool checkGit;
 
+  /// Stay in the menu bar or the notification area when the window closes.
+  final bool keepRunning;
+
+  /// Only counts together with `keep_running`.
+  final ScanEvery scanEvery;
+
   const ScanOptions({
     required this.roots,
     required this.excludes,
@@ -948,6 +1000,8 @@ class ScanOptions {
     required this.includeSystem,
     required this.includeInstallers,
     required this.checkGit,
+    required this.keepRunning,
+    required this.scanEvery,
   });
 
   @override
@@ -960,7 +1014,9 @@ class ScanOptions {
       includeCaches.hashCode ^
       includeSystem.hashCode ^
       includeInstallers.hashCode ^
-      checkGit.hashCode;
+      checkGit.hashCode ^
+      keepRunning.hashCode ^
+      scanEvery.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -975,7 +1031,9 @@ class ScanOptions {
           includeCaches == other.includeCaches &&
           includeSystem == other.includeSystem &&
           includeInstallers == other.includeInstallers &&
-          checkGit == other.checkGit;
+          checkGit == other.checkGit &&
+          keepRunning == other.keepRunning &&
+          scanEvery == other.scanEvery;
 }
 
 class ScanSummary {

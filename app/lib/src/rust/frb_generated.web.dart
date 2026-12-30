@@ -82,6 +82,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LastScan dco_decode_box_autoadd_last_scan(dynamic raw);
+
+  @protected
   ProjectItem dco_decode_box_autoadd_project_item(dynamic raw);
 
   @protected
@@ -157,6 +160,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind dco_decode_item_kind(dynamic raw);
 
   @protected
+  LastScan dco_decode_last_scan(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -217,6 +223,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LastScan? dco_decode_opt_box_autoadd_last_scan(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -227,6 +236,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RiskLevel dco_decode_risk_level(dynamic raw);
+
+  @protected
+  ScanEvery dco_decode_scan_every(dynamic raw);
 
   @protected
   ScanOptions dco_decode_scan_options(dynamic raw);
@@ -329,6 +341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LastScan sse_decode_box_autoadd_last_scan(SseDeserializer deserializer);
+
+  @protected
   ProjectItem sse_decode_box_autoadd_project_item(SseDeserializer deserializer);
 
   @protected
@@ -404,6 +419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ItemKind sse_decode_item_kind(SseDeserializer deserializer);
+
+  @protected
+  LastScan sse_decode_last_scan(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -482,6 +500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LastScan? sse_decode_opt_box_autoadd_last_scan(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -492,6 +513,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RiskLevel sse_decode_risk_level(SseDeserializer deserializer);
+
+  @protected
+  ScanEvery sse_decode_scan_every(SseDeserializer deserializer);
 
   @protected
   ScanOptions sse_decode_scan_options(SseDeserializer deserializer);
@@ -611,6 +635,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_last_scan(
+    LastScan self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_project_item(
     ProjectItem self,
     SseSerializer serializer,
@@ -708,6 +738,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_item_kind(ItemKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_last_scan(LastScan self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -812,6 +845,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_last_scan(
+    LastScan? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -822,6 +861,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_risk_level(RiskLevel self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scan_every(ScanEvery self, SseSerializer serializer);
 
   @protected
   void sse_encode_scan_options(ScanOptions self, SseSerializer serializer);
